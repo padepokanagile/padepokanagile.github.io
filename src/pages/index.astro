@@ -12,11 +12,29 @@ const events = [
   ['Desember 2022','Agile Indonesia Unconference','Grand Sahid Jaya']
 ];
 const team = [
-  ['Harindra W Pradhana','Change Management','Maybank Indonesia'],
+  ['Harindra W Pradhana','IT Adoption & Readiness','Maybank Indonesia'],
   ['Asyirini Fajrin','Agile Coach','Jenius'],
   ['Rudi Rahardian','Learning Director','Better & Co'],
   ['Dayu Bagus P','Product Owner','Great Giant Food'],
   ['Zen Aufa','Scrum Master','Okadoc']
+];
+const pendekar = [
+  ['Mas Dwi','dwimasargaw'],
+  ['Cak Rendy','rendyfajrin/'],
+  ['Teh Alinne','alinnerosida'],
+  ["Aa' Adit",'aditya-suryomurtjito'],
+  ['Kak Ririn','ririn-napitupulu'],
+  ['Bang Eris','eristiar-syah-permana-tarigan-s-t-m-m-07813a57'],
+  ['Prof Arkan','arkan-nur-robby-b3842255'],
+  ['RCDP','rotuacdp'],
+  ['Bang Julio','julio-monoarta-31ab577'],
+  ['Ki Adnan','adnan-ramadhan-48723a5a'],
+  ['Mba Diah','diah-hayu-ramyastri'],
+  ['Zen Master','zenaufa','Pranatacara'],
+  ['Idur','rudyrahadian','Juru Bicara'],
+  ['Bunda Aci','asri-asyirini-fajrin-94001523','Empu'],
+  ['Shifu Dayu','dayubagus','Juru Arta'],
+  ['Mas Har','https://linktr.ee/harindrawisnu','Kang Stempel']
 ];
 const email = 'pendekar.agile@gmail.com';
 ---
@@ -35,7 +53,7 @@ const email = 'pendekar.agile@gmail.com';
 <header class="wrap">
   <a class="brand" href="#atas"><img width="39" height="40" src="/logo.svg" alt=""/>Padepokan Agile</a>
   <nav aria-label="Menu utama">
-    <a href="#tentang">Tentang kami</a><a href="#kegiatan">Kegiatan</a><a href="#tim">Tim</a><a href="#kontak">Kerja sama ↗</a>
+    <a href="#tentang">Tentang</a><a href="#kegiatan">Kegiatan</a><a href="#tim">Tim</a><a href="#pendekar">Pendekar</a><a href="#kontak">Kerja sama</a>
   </nav>
 </header>
 <main>
@@ -69,7 +87,6 @@ const email = 'pendekar.agile@gmail.com';
     <div class="stats">
       {['Pengurus harian','Anggota tetap','Anggota forum diskusi'].map((label,i)=><div><b>{['5','50+','600+'][i]}</b>{label}</div>)}
     </div>
-    <aside>Sumber angka keanggotaan: Profil Padepokan Agile.</aside>
   </section>
   <div class="light">
     <section class="wrap" id="kegiatan">
@@ -86,11 +103,23 @@ const email = 'pendekar.agile@gmail.com';
     <div>
       <small>Tim kami</small>
       <h2>Pengurus harian</h2>
-      <p>Tim kami terdiri dari praktisi yang bekerja di bidang manajemen perubahan, pengembangan produk, pembelajaran, dan pendampingan tim Agile.</p>
-      <aside>Jabatan dan organisasi mengacu pada profil komunitas.</aside>
+      <p>Kami bekerja di bidang adopsi teknologi, pengembangan produk, pembelajaran, dan pendampingan tim Agile.</p>
     </div>
     <div>{team.map(([name,role,org])=><div class="person"><strong>{name}</strong>{role} · {org}</div>)}</div>
   </section>
+  <div class="light">
+    <section class="wrap" id="pendekar">
+      <small>Kenalan dengan komunitas</small>
+      <h2>Pendekar Padepokan</h2>
+      <ul class="directory">
+        {pendekar.map(([name,profile,role])=><li>
+          <a href={profile.startsWith('https:') ? profile : 'https://www.linkedin.com/in/'+profile}>
+            <div><strong>{name}</strong>{role}</div><span aria-hidden="true">↗</span>
+          </a>
+        </li>)}
+      </ul>
+    </section>
+  </div>
   <div class="dark">
     <section class="wrap pair" id="kontak">
       <div>
@@ -101,13 +130,22 @@ const email = 'pendekar.agile@gmail.com';
       </div>
       <div class="contact">
         <h3>Hubungi kami</h3>
-        <p>Ceritakan topik yang ingin dibahas, siapa pesertanya, dan kapan kegiatan direncanakan. Untuk mengenal komunitas lebih dekat, Anda juga bisa bertanya tentang forum diskusi kami.</p>
+        <p>Ceritakan topik yang ingin dibahas, siapa pesertanya, dan kapan kegiatan direncanakan.</p>
         <a href={'mailto:'+email}>{email} ↗</a>
       </div>
     </section>
   </div>
 </main>
-<footer class="wrap">Padepokan Agile <a href="#atas">Kembali ke atas ↑</a></footer>
+<footer class="wrap">
+  <strong>Padepokan Agile</strong>
+  <nav aria-label="Kanal komunitas">
+    <a href="https://www.linkedin.com/company/padepokan-agile/">LinkedIn</a>
+    <a href="https://www.youtube.com/@padepokanagile">YouTube</a>
+    <a href="https://www.instagram.com/padepokanagile/">Instagram</a>
+    <a href="https://forms.gle/VKqNzVVL7aPemeqX9">Daftar grup diskusi ↗</a>
+  </nav>
+  <a href="#atas">Kembali ke atas ↑</a>
+</footer>
 </body>
 </html>
 <style>
@@ -145,7 +183,14 @@ const email = 'pendekar.agile@gmail.com';
   .stats{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid #ccd6e4;margin-top:40px;padding:28px 0 18px}
   .stats div{display:flex;align-items:center;gap:14px}
   b{color:#204fa4;font:bold italic 44px Arial;letter-spacing:-2px}
-  aside,footer{font-size:14px;color:#52637b}
+  footer{font-size:14px;color:#52637b;gap:20px;flex-wrap:wrap}
+  .directory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;list-style:none;padding:0;margin:32px 0 0}
+  .directory li{padding:0}
+  .directory a{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:white;border-radius:8px;height:100%;min-height:84px;font-size:14px}
+  .directory a:hover{background:#e1ebff}
+  .directory span{color:#204fa4;font-size:20px}
+  footer nav{flex-wrap:wrap;gap:14px 24px}
+  @media(max-width:1000px){header{flex-wrap:wrap;gap:12px}}
   .event,.person{padding:16px 0;border-bottom:1px solid #ccd6e4;font-size:15px;color:#45566e}
   .event{display:grid;grid-template-columns:23% 1fr 26%;gap:10px}
   strong{display:block;font-size:18px;color:#1e3356}
@@ -169,5 +214,7 @@ const email = 'pendekar.agile@gmail.com';
     .event{grid-template-columns:1fr;gap:2px}
     .contact,.pledge{padding:18px}
     footer{font-size:13px}
+    footer nav{display:grid;grid-template-columns:auto auto}
+    header nav{font-size:clamp(11px,3.3vw,13px)}
   }
 </style>
