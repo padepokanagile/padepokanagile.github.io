@@ -11,6 +11,7 @@
   "author": "",
   "type": "module",
   "dependencies": {
-    "astro": "^7.5.2"
+    "astro": "^7.5.2",
+    "bootstrap-icons": "^1.13.2"
   }
 }

@@ -1,4 +1,5 @@
 ---
+import Icon from '../Icon.astro';
 const events = [
   ['November 2025','Agile Indonesia Conference','Danamon'],
   ['Februari 2025','Jakarta Agile Meetup','Teal Agility'],
@@ -12,7 +13,7 @@ const events = [
   ['Desember 2022','Agile Indonesia Unconference','Grand Sahid Jaya']
 ];
 const team = [
-  ['Harindra W Pradhana','IT Adoption & Readiness','Maybank Indonesia'],
+  ['Harindra W Pradhana','VP','Maybank Indonesia'],
   ['Asyirini Fajrin','Agile Coach','Jenius'],
   ['Rudi Rahardian','Learning Director','Better & Co'],
   ['Dayu Bagus P','Product Owner','Great Giant Food'],
@@ -53,7 +54,11 @@ const email = 'pendekar.agile@gmail.com';
 <header class="wrap">
   <a class="brand" href="#atas"><img width="39" height="40" src="/logo.svg" alt=""/>Padepokan Agile</a>
   <nav aria-label="Menu utama">
-    <a href="#tentang">Tentang</a><a href="#kegiatan">Kegiatan</a><a href="#tim">Tim</a><a href="#pendekar">Pendekar</a><a href="#kontak">Kerja sama</a>
+    <a href="#tentang"><Icon name="info"/>Tentang</a>
+    <a href="#kegiatan"><Icon name="calendar"/>Kegiatan</a>
+    <a href="#tim"><Icon name="team"/>Tim</a>
+    <a href="#pendekar"><Icon name="member"/>Pendekar</a>
+    <a href="#kontak"><Icon name="chat"/>Kerja sama</a>
   </nav>
 </header>
 <main>
@@ -62,7 +67,7 @@ const email = 'pendekar.agile@gmail.com';
       <div>
         <small>Visi Padepokan Agile</small>
         <h1>Membangun masyarakat Indonesia yang <em>tangkas dan adaptif.</em></h1>
-        <a class="button" href="#tentang">Kenali Padepokan Agile <span>↓</span></a>
+        <a class="button" href="#tentang">Kenali Padepokan Agile <Icon name="down"/></a>
       </div>
       <img src="/jakarta.svg" width="596" height="335" alt="Ilustrasi Monas dan cakrawala Jakarta saat senja"/>
     </div>
@@ -114,7 +119,7 @@ const email = 'pendekar.agile@gmail.com';
       <ul class="directory">
         {pendekar.map(([name,profile,role])=><li>
           <a href={profile.startsWith('https:') ? profile : 'https://www.linkedin.com/in/'+profile}>
-            <div><strong>{name}</strong>{role}</div><span aria-hidden="true">↗</span>
+            <div><strong>{name}</strong>{role}</div><Icon name={profile.startsWith('https:') ? 'linktree' : 'linkedin'}/>
           </a>
         </li>)}
       </ul>
@@ -131,7 +136,7 @@ const email = 'pendekar.agile@gmail.com';
       <div class="contact">
         <h3>Hubungi kami</h3>
         <p>Ceritakan topik yang ingin dibahas, siapa pesertanya, dan kapan kegiatan direncanakan.</p>
-        <a href={'mailto:'+email}>{email} ↗</a>
+        <a href={'mailto:'+email}><Icon name="email"/><span>{email}</span></a>
       </div>
     </section>
   </div>
@@ -139,12 +144,12 @@ const email = 'pendekar.agile@gmail.com';
 <footer class="wrap">
   <strong>Padepokan Agile</strong>
   <nav aria-label="Kanal komunitas">
-    <a href="https://www.linkedin.com/company/padepokan-agile/">LinkedIn</a>
-    <a href="https://www.youtube.com/@padepokanagile">YouTube</a>
-    <a href="https://www.instagram.com/padepokanagile/">Instagram</a>
-    <a href="https://forms.gle/VKqNzVVL7aPemeqX9">Daftar grup diskusi ↗</a>
+    <a href="https://www.linkedin.com/company/padepokan-agile/"><Icon name="linkedin"/>LinkedIn</a>
+    <a href="https://www.youtube.com/@padepokanagile"><Icon name="youtube"/>YouTube</a>
+    <a href="https://www.instagram.com/padepokanagile/"><Icon name="instagram"/>Instagram</a>
+    <a class="register" href="https://forms.gle/VKqNzVVL7aPemeqX9"><Icon name="whatsapp"/>Daftar grup WhatsApp</a>
   </nav>
-  <a href="#atas">Kembali ke atas ↑</a>
+  <a href="#atas">Kembali ke atas <Icon name="up"/></a>
 </footer>
 </body>
 </html>
@@ -159,7 +164,10 @@ const email = 'pendekar.agile@gmail.com';
   a:focus-visible,summary:focus-visible{outline:3px solid #e69532;outline-offset:4px}
   .brand{gap:12px;font-size:21px;font-weight:800;letter-spacing:-.7px}
   nav{gap:32px;font-size:15px;font-weight:600}
-  nav a:last-child{color:#204fa4}
+  nav a,footer a,.contact a{display:inline-flex;align-items:center;gap:8px}
+  header nav a:last-child{color:#204fa4}
+  footer nav{--icon-size:21px}
+  .register{color:#096738;background:#e1f7ea;padding:10px 14px;border-radius:24px}
   .hero,.dark{background:#263f6b;color:white}
   .intro,.pair{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:7%}
   .intro{grid-template-columns:1fr 51%;gap:3%;padding:70px 0}
@@ -188,7 +196,7 @@ const email = 'pendekar.agile@gmail.com';
   .directory li{padding:0}
   .directory a{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:white;border-radius:8px;height:100%;min-height:84px;font-size:14px}
   .directory a:hover{background:#e1ebff}
-  .directory span{color:#204fa4;font-size:20px}
+  .directory{--icon-size:21px}
   footer nav{flex-wrap:wrap;gap:14px 24px}
   @media(max-width:1000px){header{flex-wrap:wrap;gap:12px}}
   .event,.person{padding:16px 0;border-bottom:1px solid #ccd6e4;font-size:15px;color:#45566e}
@@ -214,7 +222,8 @@ const email = 'pendekar.agile@gmail.com';
     .event{grid-template-columns:1fr;gap:2px}
     .contact,.pledge{padding:18px}
     footer{font-size:13px}
-    footer nav{display:grid;grid-template-columns:auto auto}
+    footer nav{display:flex;justify-content:flex-start;gap:16px;--icon-size:18px}
     header nav{font-size:clamp(11px,3.3vw,13px)}
+    header nav a{flex-direction:column;gap:4px}
   }
 </style>

@@ -1,0 +1,27 @@
+---
+import linkedin from 'bootstrap-icons/icons/linkedin.svg?raw';
+import instagram from 'bootstrap-icons/icons/instagram.svg?raw';
+import youtube from 'bootstrap-icons/icons/youtube.svg?raw';
+import whatsapp from 'bootstrap-icons/icons/whatsapp.svg?raw';
+import email from 'bootstrap-icons/icons/envelope.svg?raw';
+import info from 'bootstrap-icons/icons/info-circle.svg?raw';
+import calendar from 'bootstrap-icons/icons/calendar-event.svg?raw';
+import team from 'bootstrap-icons/icons/people.svg?raw';
+import member from 'bootstrap-icons/icons/person-badge.svg?raw';
+import chat from 'bootstrap-icons/icons/chat-dots.svg?raw';
+import up from 'bootstrap-icons/icons/arrow-up.svg?raw';
+import down from 'bootstrap-icons/icons/arrow-down.svg?raw';
+const linktree = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.3"><path d="M12 0v10M2 9.5h20M4.7 2.2l14.6 14.6M19.3 2.2 4.7 16.8M12 16v8"/></svg>';
+const icons = {linkedin,instagram,youtube,whatsapp,email,info,calendar,team,member,chat,up,down,linktree};
+interface Props { name: keyof typeof icons }
+const {name} = Astro.props;
+---
+<span aria-hidden="true" class={'icon '+name} set:html={icons[name]} />
+<style>
+  .icon{display:inline-flex;flex:none;font-size:var(--icon-size,17px)}
+  .icon :global(svg){width:1em;height:1em}
+  .linkedin{color:#0a66c2}
+  .youtube{color:#e00000}
+  .instagram{color:#c13584}
+  .linktree{color:#168049}
+</style>
