@@ -1,2 +1,2 @@
 import { defineConfig } from 'astro/config';
-export default defineConfig({site:'https://padepokanagile.github.io', build:{inlineStylesheets:'always'}});
+export default defineConfig({site:'https://padepokanagile.id', build:{inlineStylesheets:'always'}});
