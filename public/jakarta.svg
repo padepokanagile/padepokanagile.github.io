@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1192 670" role="img" aria-label="Monas di antara gedung Jakarta saat senja">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#4c6eb2"/><stop offset=".38" stop-color="#bca1c5"/>
+      <stop offset=".68" stop-color="#ffb48d"/><stop offset="1" stop-color="#ffe1a2"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff6c5"/><stop offset="1" stop-color="#ffbc78"/></linearGradient>
+    <pattern id="glass" width="24" height="20" patternUnits="userSpaceOnUse">
+      <path fill="#5271a6" d="M3 3h15v9H3z"/>
+    </pattern>
+    <pattern id="lights" width="63" height="44" patternUnits="userSpaceOnUse">
+      <path fill="#ffcf94" d="M4 4h10v7H4zm21 0h10v7H25zm21 21h10v7H46z"/>
+      <path fill="#516595" d="M46 4h10v7H46zM4 25h10v7H4z"/>
+    </pattern>
+    <g id="bird" fill="none" stroke="#283c68" stroke-width="5" stroke-linecap="round">
+      <path d="M0 0q17-1 26 12Q34-1 52 0"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1192v670H0z"/>
+  <circle cx="675" cy="341" r="192" fill="url(#sun)"/>
+  <g fill="#ffe3c1" opacity=".65">
+    <path d="M0 160h228l119 9H0zm125 29h269l57 5H125zm610 42h324l-120 8H714zm-321 65h147l66 6H377z"/>
+  </g>
+  <use href="#bird" x="320" y="119"/><use href="#bird" transform="translate(390 89) scale(.75)"/><use href="#bird" transform="translate(424 144) scale(.55)"/>
+  <path fill="#9b7992" d="M0 530V310h204v85h63v-72h60v105h65v-44h24v-17h52v90h61v-30h45v34h87v-52h59v-46h63v67h68V305h53v-55h99v100h189v230H0Z"/>
+  <path fill="#526395" d="M0 569V210l119 19v196h31V300h92v165h100V330l78-35v192h90v22h165v-39h100V290l78 21v139h35v-85h195v-74h109v298Z"/>
+  <path fill="url(#glass)" d="M0 226h109v190H0zm352 114 60-27v160h-60zm430-38 64 16v135h-64z"/>
+  <g fill="#fff2ce">
+    <path d="m565 489 11-290h22l11 290zM558 193l-10-14h78l-10 14zM489 468q98 15 196 0l-29 33H518zm35 37h126v41H524z"/>
+    <path fill="#be8791" d="m588 200 10-1 11 275h-21zm0 283 97-15-29 33h-68zm0 22h62v35h-62z"/>
+    <path fill="#ffca64" d="M585 175c-36-11 2-41 0-67 30 31 26 59 0 67"/>
+    <path fill="#fff4af" d="M584 175q-14-11 9-38 6 29-9 38"/>
+  </g>
+  <path fill="#283d6c" d="M0 620V345h85v103h58V238h22v-39h42v39h27v296h38V393h97v172h109v-30h222v-20h67v-88h117V180l109-57v387h46V284h43v-31h76v31h34v360Z"/>
+  <path fill="url(#lights)" d="M0 350h75v175H0zm150-100h79v275h-79zm127 151h86v155h-86zm499 39h99v100h-99zm119-250 90-48v371h-90zm153 104h144v243h-144z"/>
+  <path fill="#162b52" d="M0 480q130-14 292 74t456 0q326-93 444-49v165H0Z"/>
+  <path fill="#30497b" d="M0 612q256-32 540-3t652-14v75H0Z"/>
+  <path fill="none" stroke="#ffcb92" stroke-width="5" d="M0 618q234-39 523-8t669-13"/>
+  <path fill="none" stroke="#97b5da" stroke-dasharray="48 24" stroke-width="3" d="M0 642q234-39 523-8t669-13"/>
+</svg>
