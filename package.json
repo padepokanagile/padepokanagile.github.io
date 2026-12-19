@@ -1,0 +1,16 @@
+{
+  "name": "padepokan-agile",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "astro",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "dependencies": {
+    "astro": "^7.5.2"
+  }
+}

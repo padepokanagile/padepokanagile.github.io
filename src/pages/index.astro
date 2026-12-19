@@ -1,0 +1,105 @@
+---
+const lessons = [
+  ['Menentukan fokus','10 menit','Ada lima permintaan baru. Mana yang perlu dikerjakan dulu?','Tulis manfaat setiap permintaan bagi pengguna. Pilih satu yang dampaknya paling mudah diuji minggu ini. Sepakati pekerjaan yang bisa ditunda.'],
+  ['Membatasi pekerjaan','15 menit','Banyak tugas dimulai, sedikit yang selesai?','Hitung tugas yang sedang berjalan. Pilih satu yang hampir selesai dan tawarkan bantuan kepada pemiliknya. Besok, periksa apakah tugas itu sudah sampai ke pengguna.'],
+  ['Retrospektif singkat','20 menit','Apa yang ingin tim ubah minggu depan?','Minta setiap orang menulis satu hal yang membantu dan satu yang menghambat. Pilih satu hambatan bersama. Tentukan percobaan kecil, penanggung jawab, dan tanggal evaluasi.']
+];
+---
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Padepokan Agile — Latihan praktis untuk tim</title>
+  <meta name="description" content="Latih cara tim menentukan prioritas, menyelesaikan pekerjaan, dan melakukan retrospektif dalam 10–20 menit."/>
+  <link rel="canonical" href={Astro.site}/>
+</head>
+<body>
+<header>
+  <a class="brand" href="#"><svg width="40" height="36" viewBox="0 0 40 36" aria-hidden="true"><circle cx="20" cy="9" r="8" fill="#e36137"/><path fill="currentColor" d="M0 24 15 8l7 9 5-6 13 13h-7l-6-6-5 6-7-9-9 9ZM4 28h32l-4 4H8Z"/></svg>Padepokan Agile</a>
+  <nav><a href="#latihan">Latihan</a><a href="#tentang">Tentang</a></nav>
+</header>
+<main>
+  <section class="hero">
+    <div>
+      <small>Ruang belajar Agile</small>
+      <h1>Belajar Agile<br/><em>lewat praktik.</em></h1>
+      <p>Ajak timmu mencoba satu perubahan kecil, amati hasilnya, lalu putuskan bersama apa yang perlu diperbaiki.</p>
+      <a class="cta" href="#latihan">Pilih latihan <span>↓</span></a>
+    </div>
+    <svg class="art" viewBox="0 0 560 500" role="img" aria-label="Pendopo di tengah sawah bertingkat dengan latar gunung saat matahari terbit">
+      <defs>
+        <clipPath id="arch"><path d="M20 480V270a260 260 0 0 1 520 0v210Z"/></clipPath>
+        <g id="tree"><path d="M0 0 -5 -35 -22 -51 -4 -43 0 -78 5 -44 19 -54 5 -30 4 0Z"/><circle cy="-78" r="29"/><circle cx="-19" cy="-61" r="22"/><circle cx="19" cy="-62" r="23"/></g>
+      </defs>
+      <g clip-path="url(#arch)">
+        <path fill="#f4dfbc" d="M0 0H560V500H0Z"/>
+        <circle cx="346" cy="147" r="83" fill="#ed693d"/>
+        <path stroke="#fff2d7" stroke-width="7" stroke-linecap="round" d="M380 119h150m-114-14h39M42 158h156m-74-15h41"/>
+        <path fill="#90ac99" d="M0 280 132 207 162 187 211 172 241 143 267 140 305 176 341 193 383 227 505 157 560 190V420H0Z"/>
+        <path fill="#5b897b" d="M267 140 277 170 314 220 265 182 293 240 239 206 142 298 560 321 560 229 411 241 341 193 305 176Z"/>
+        <path fill="#33685d" d="M0 198Q80 207 177 281T560 207V500H0Z"/>
+        <path fill="#c6cb87" d="M0 350Q132 298 296 321T560 302V500H0Z"/>
+        {Array.from({length:7},(_,i)=><path transform={'translate(0 '+i*23+')'} fill="none" stroke="#729354" stroke-width="11" d="M-20 348Q130 304 270 348T590 317"/>)}
+        <g fill="#153f37">
+          <use href="#tree" transform="translate(497 334) scale(1.6)"/><use href="#tree" transform="translate(434 343) scale(.85)"/>
+          <use href="#tree" transform="translate(51 400) scale(1.35)"/>
+          <path d="M192 312Q272 293 300 235H349Q374 293 460 312L439 321H212Z"/>
+          <path fill="#fff0ce" d="M227 321H423V370H227Z"/>
+          <path d="M219 320h10v50h-10zm40 0h9v50h-9zm48 0h36v50h-36zm75 0h9v50h-9zm39 0h10v50h-10zM203 369H447V382H203Z"/>
+          <path d="M0 489Q185 341 560 379V500H0Z"/>
+        </g>
+        <path stroke="#ea9c59" fill="none" stroke-width="4" d="M208 312H442M300 235H349"/>
+        <path fill="#edbb77" d="M311 381C391 410 176 423 180 500H320C247 427 439 413 338 381Z"/>
+        <path stroke="#193d34" stroke-width="3" fill="none" d="M167 97q10-2 16 8 4-10 16-10m9-18q8 0 12 6 4-8 13-8m-99 44q7-1 11 5 3-7 11-7"/>
+      </g>
+    </svg>
+  </section>
+  <section id="latihan">
+    <small>01 / Praktik bersama</small>
+    <h2>Latihan untuk tim</h2>
+    {lessons.map(([title,time,question,body])=><details>
+      <summary>{title}<span>{time}</span></summary>
+      <strong>{question}</strong><p>{body}</p>
+    </details>)}
+  </section>
+  <section id="tentang"><small>02 / Tentang</small><h2>Padepokan Agile</h2><p>Di sini, tim bisa belajar Agile sambil menyelesaikan persoalan sehari-hari. Pilih latihan yang sesuai, coba saat pertemuan tim, lalu bahas apa yang berubah pada pertemuan berikutnya.</p></section>
+</main>
+<footer>Padepokan Agile <a href="#">Kembali ke atas ↑</a></footer>
+</body></html>
+<style>
+  *{box-sizing:border-box}
+  body{margin:auto;width:min(88%,1160px);background:#faf7ed;color:#153f37;font:17px/1.6 Arial,sans-serif}
+  header,footer,nav,.brand,summary{display:flex;align-items:center;justify-content:space-between}
+  header,footer{padding:24px 0}
+  .brand{gap:10px;font:bold 23px Georgia,serif;letter-spacing:-1px}
+  nav{gap:32px;font-size:15px}
+  a{color:inherit;text-decoration:none}
+  a:hover,summary:hover{color:#ae431d}
+  section,footer{border-top:1px solid #153f3740;padding:68px 0}
+  .hero{display:grid;grid-template-columns:1fr 1fr;align-items:center;padding:52px 0 64px}
+  small{font:bold 12px Arial;letter-spacing:2px;text-transform:uppercase;color:#a64422}
+  h1,h2{font:normal clamp(58px,6.8vw,98px)/1 Georgia,serif;letter-spacing:-.055em;margin:22px 0}
+  em{color:#bc4923}
+  p{max-width:660px;color:#425c53}
+  .hero p{max-width:430px;font-size:18px;margin-bottom:32px}
+  .cta{display:inline-flex;align-items:center;gap:30px;background:#153f37;color:white;border-radius:40px;padding:10px 25px;font-weight:bold;font-size:15px}
+  .cta:hover{background:#a64422;color:white}
+  .cta span{font-size:22px}
+  .art{width:100%}
+  h2{font-size:clamp(40px,4.5vw,62px);margin-bottom:36px}
+  details{border-top:1px solid #153f3740}
+  summary{cursor:pointer;font:normal clamp(21px,2.3vw,32px) Georgia;padding:24px 0;gap:16px}
+  summary::-webkit-details-marker{display:none}
+  summary span{margin-left:auto;font:14px Arial;white-space:nowrap}
+  summary:after{content:'+'}
+  details[open] summary:after{content:'−'}
+  footer{font-size:14px;padding:24px 0}
+  @media(max-width:800px){
+    .hero{grid-template-columns:1fr;gap:28px;padding:42px 0}
+    .art{max-width:500px;justify-self:center}
+    .brand{font-size:18px;gap:5px}.brand svg{width:28px}nav{gap:12px;font-size:13px}
+    h1{font-size:clamp(46px,13vw,76px)}
+    header{flex-wrap:wrap;gap:8px}
+  }
+</style>
