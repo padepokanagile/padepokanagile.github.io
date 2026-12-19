@@ -1,0 +1,267 @@
+---
+import Icon from './Icon.astro';
+interface Props { lang: 'id' | 'en' }
+const {lang} = Astro.props;
+const en = lang === 'en';
+const t = (id: string, english: string) => en ? english : id;
+const roles: Record<string,string> = {
+  'Pranatacara':'Master of ceremonies', 'Juru Bicara':'Spokesperson',
+  'Empu':'Mentor', 'Juru Arta':'Treasurer', 'Kang Stempel':'Official stamp keeper'
+};
+const month = new Intl.DateTimeFormat(en ? 'en-GB' : 'id-ID', {month:'long', year:'numeric', timeZone:'UTC'});
+const events = [
+  ['2025-11-01','Agile Indonesia Conference','Danamon'],
+  ['2025-02-01','Jakarta Agile Meetup','Teal Agility'],
+  ['2024-07-01','Agile Indonesia Unconference','Telkom Landmark Tower'],
+  ['2023-09-01','Agile Practitioner Meetup','DKatalis'],
+  ['2023-09-01','AgileHR Lean Coffee','Sevima'],
+  ['2023-06-01','A Ripple that Makes a Wave','Telkomsel Smart Office'],
+  ['2023-02-01','Objectives & Key Results Workshop','DOT Indonesia'],
+  ['2023-01-01','Lean for Operation Excellence Workshop','Bank BTPN'],
+  ['2023-01-01','Agile Fundamental Workshop','Diponegoro Space'],
+  ['2022-12-01','Agile Indonesia Unconference','Grand Sahid Jaya']
+];
+const team = [
+  ['Harindra W Pradhana','VP','Maybank Indonesia'],
+  ['Asyirini Fajrin','Agile Coach','Jenius'],
+  ['Rudi Rahardian','Learning Director','Better & Co'],
+  ['Dayu Bagus P','Product Owner','Great Giant Food'],
+  ['Zen Aufa','Scrum Master','Okadoc']
+];
+const pendekar = [
+  ['Mas Dwi','dwimasargaw'],
+  ['Cak Rendy','rendyfajrin/'],
+  ['Teh Alinne','alinnerosida'],
+  ["Aa' Adit",'aditya-suryomurtjito'],
+  ['Kak Ririn','ririn-napitupulu'],
+  ['Bang Eris','eristiar-syah-permana-tarigan-s-t-m-m-07813a57'],
+  ['Prof Arkan','arkan-nur-robby-b3842255'],
+  ['RCDP','rotuacdp'],
+  ['Bang Julio','julio-monoarta-31ab577'],
+  ['Ki Adnan','adnan-ramadhan-48723a5a'],
+  ['Mba Diah','diah-hayu-ramyastri'],
+  ['Zen Master','zenaufa','Pranatacara'],
+  ['Idur','rudyrahadian','Juru Bicara'],
+  ['Bunda Aci','asri-asyirini-fajrin-94001523','Empu'],
+  ['Shifu Dayu','dayubagus','Juru Arta'],
+  ['Mas Har','https://linktr.ee/harindrawisnu','Kang Stempel']
+];
+const email = 'pendekar.agile@gmail.com';
+---
+<!doctype html>
+<html lang={lang}>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Padepokan Agile | {t('Komunitas Agile Indonesia','Indonesian Agile Community')}</title>
+  <meta name="description" content={t('Kenali Pendekar Agile, jelajahi kegiatan komunitas, dan ajak Padepokan Agile bekerja sama dalam pelatihan, diskusi, atau pendampingan tim.','Meet our members, explore community events and partner with Padepokan Agile for training, discussions or team coaching.')}/>
+  <link rel="canonical" href={new URL(en ? "/en/" : "/", Astro.site)}/>
+  <link rel="alternate" hreflang="id" href={Astro.site}/>
+  <link rel="alternate" hreflang="en" href={new URL("/en/",Astro.site)}/>
+  <link rel="alternate" hreflang="x-default" href={Astro.site}/>
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/logo.svg"/>
+  <meta property="og:image" content={new URL('/jakarta.svg',Astro.site).href}/>
+</head>
+<body id="atas">
+<header class="wrap">
+  <a class="brand" href="#atas"><img width="39" height="40" src="/logo.svg" alt=""/>Padepokan Agile</a>
+  <nav aria-label={t('Menu utama','Main navigation')}>
+    <a href="#tentang"><Icon name="info"/>{t('Tentang','About')}</a>
+    <a href="#kegiatan"><Icon name="calendar"/>{t('Kegiatan','Events')}</a>
+    <a href="#tim"><Icon name="team"/>{t('Tim','Team')}</a>
+    <a href="#pendekar"><Icon name="member"/>{t('Pendekar','Members')}</a>
+    <a href="#kontak"><Icon name="chat"/>{t('Kerja sama','Partnerships')}</a>
+  </nav>
+  <nav class="languages" aria-label={t('Pilihan bahasa','Language selection')}>
+    <a href="/" lang="id" hreflang="id" aria-label="Bahasa Indonesia" title="Bahasa Indonesia" aria-current={!en ? 'page' : undefined}>
+      <svg viewBox="0 0 30 20" aria-hidden="true"><path fill="white" d="M0 0h30v20H0z"/><path fill="#e70011" d="M0 0h30v10H0z"/></svg>
+    </a>
+    <a href="/en/" lang="en" hreflang="en" aria-label="English" title="English" aria-current={en ? 'page' : undefined}>
+      <svg viewBox="0 0 60 40" aria-hidden="true">
+        <path fill="#012169" d="M0 0h60v40H0z"/>
+        <path stroke="white" stroke-width="8" d="M0 0l60 40M60 0L0 40"/>
+        <path fill="#c8102e" d="M0 0l30 20h-5L0 3.33ZM60 0 30 20v-3.33L55 0ZM60 40 30 20h5l25 16.67ZM0 40l30-20v3.33L5 40Z"/>
+        <path stroke="white" stroke-width="13" d="M30 0v40M0 20h60"/>
+        <path stroke="#c8102e" stroke-width="8" d="M30 0v40M0 20h60"/>
+      </svg>
+    </a>
+  </nav>
+</header>
+<main>
+  <div class="hero">
+    <div class="wrap intro">
+      <div>
+        <small>{t('Visi Padepokan Agile','Our vision')}</small>
+        <h1>{t('Membangun masyarakat Indonesia yang','Building a more agile and adaptable')} <em>{t('tangkas dan adaptif.','Indonesia.')}</em></h1>
+        <a class="button" href="#tentang">{t('Kenali Padepokan Agile','Discover Padepokan Agile')} <Icon name="down"/></a>
+      </div>
+      <img src="/jakarta.svg" width="596" height="335" alt={t('Ilustrasi Monas dan cakrawala Jakarta saat senja','Jakarta’s National Monument and skyline at sunset')}/>
+    </div>
+  </div>
+  <section class="wrap" id="tentang">
+    <div class="pair">
+      <div>
+        <small>{t('Tentang kami','About us')}</small>
+        <h2>{t('Siapa Pendekar Agile?','Who are the Pendekar Agile?')}</h2>
+        <p>{en ? 'We call members of the Padepokan Agile community Pendekar Agile. We discuss challenges at work, share experiences and try new ways of working together.' : <>Kami menyebut anggota komunitas Padepokan Agile sebagai Pendekar Agile. Di sini, kami membahas tantangan di tempat kerja, berbagi pengalaman, dan mencoba cara baru untuk bekerja bersama.</>}</p>
+        <p>{en ? 'Through our discussion forum and learning events, we share knowledge and practical skills to help more people across Indonesia adapt to change.' : <>Lewat forum diskusi dan kegiatan belajar, kami berbagi pengetahuan dan keterampilan agar lebih banyak orang di Indonesia siap menghadapi perubahan.</>}</p>
+      </div>
+      <div class="pledge">
+        <h3>{t('Ikrar Pendekar Agile','The Pendekar Agile pledge')}</h3>
+        <ol>
+          <li>{t('Menjunjung tinggi keterbukaan dan integritas.','We act with openness and integrity.')}</li>
+          <li>{t('Mengutamakan kolaborasi dan sinergi dalam interaksi.','We work together and build on each other’s strengths.')}</li>
+          <li>{t('Senantiasa menempa diri dan berpartisipasi aktif dalam kreasi dan inovasi.','We keep learning, share new ideas and put them into practice.')}</li>
+        </ol>
+      </div>
+    </div>
+    <div class="stats">
+      {[t('Pengurus harian','Core team members'),t('Anggota tetap','Regular members'),t('Anggota forum diskusi','Forum members')].map((label,i)=><div><b>{['5','50+','600+'][i]}</b>{label}</div>)}
+    </div>
+  </section>
+  <div class="light">
+    <section class="wrap" id="kegiatan">
+      <small>{t('Jejak komunitas','Community highlights')}</small>
+      <h2>{t('Kegiatan kami','Our events')}</h2>
+      {events.slice(0,3).map(([date,title,place])=><div class="event"><span>{month.format(new Date(date))}</span><strong>{title}</strong><span>{place}</span></div>)}
+      <details>
+        <summary>{t('Kegiatan tahun 2022–2023','Events in 2022–2023')}</summary>
+        {events.slice(3).map(([date,title,place])=><div class="event"><span>{month.format(new Date(date))}</span><strong>{title}</strong><span>{place}</span></div>)}
+      </details>
+    </section>
+  </div>
+  <section class="wrap pair" id="tim">
+    <div>
+      <small>{t('Tim kami','Our team')}</small>
+      <h2>{t('Pengurus harian','Core team')}</h2>
+      <p>{en ? 'Our team works in technology adoption, product development, learning and Agile team coaching.' : <>Kami bekerja di bidang adopsi teknologi, pengembangan produk, pembelajaran, dan pendampingan tim Agile.</>}</p>
+    </div>
+    <div>{team.map(([name,role,org])=><div class="person"><strong>{name}</strong>{role} · {org}</div>)}</div>
+  </section>
+  <div class="light">
+    <section class="wrap" id="pendekar">
+      <small>{t('Kenalan dengan komunitas','Meet the community')}</small>
+      <h2>{t('Pendekar Padepokan','Padepokan members')}</h2>
+      <ul class="directory">
+        {pendekar.map(([name,profile,role])=><li>
+          <a href={profile.startsWith('https:') ? profile : 'https://www.linkedin.com/in/'+profile}>
+            <div><strong>{name}</strong>{en && role ? roles[role] : role}</div><Icon name={profile.startsWith('https:') ? 'linktree' : 'linkedin'}/>
+          </a>
+        </li>)}
+      </ul>
+    </section>
+  </div>
+  <div class="dark">
+    <section class="wrap pair" id="kontak">
+      <div>
+        <small>{t('Kerja sama','Partnerships')}</small>
+        <h2>{t('Mari belajar bersama','Let’s learn together')}</h2>
+        <p>{en ? 'Planning a team workshop, a university guest lecture or a community meetup? We also collaborate on seminars, conferences, unconferences, staff development programmes and coaching.' : <>Ingin mengadakan lokakarya untuk tim, kuliah umum di kampus, atau pertemuan komunitas? Kami juga terbuka untuk seminar, konferensi, <i>unconference</i>, program pengembangan SDM, dan <i>coaching</i>.</>}</p>
+        <div class="topics">{[t('Transformasi digital','Digital transformation'),t('Kepemimpinan','Leadership'),'Agile','Scrum','Kanban','DevOps','OKR'].map(topic=><span>{topic}</span>)}</div>
+      </div>
+      <div class="contact">
+        <h3>{t('Hubungi kami','Contact us')}</h3>
+        <p>{en ? 'Tell us what you’d like to cover, who will attend and when you plan to hold the event.' : <>Ceritakan topik yang ingin dibahas, siapa pesertanya, dan kapan kegiatan direncanakan.</>}</p>
+        <a href={'mailto:'+email}><Icon name="email"/><span>{email}</span></a>
+      </div>
+    </section>
+  </div>
+</main>
+<footer class="wrap">
+  <strong>Padepokan Agile</strong>
+  <nav aria-label={t('Kanal komunitas','Community channels')}>
+    <a href="https://www.linkedin.com/company/padepokan-agile/"><Icon name="linkedin"/>LinkedIn</a>
+    <a href="https://www.youtube.com/@padepokanagile"><Icon name="youtube"/>YouTube</a>
+    <a href="https://www.instagram.com/padepokanagile/"><Icon name="instagram"/>Instagram</a>
+    <a class="register" href="https://forms.gle/VKqNzVVL7aPemeqX9"><Icon name="whatsapp"/>{t('Daftar grup WhatsApp','Join the WhatsApp group')}</a>
+  </nav>
+  <a href="#atas">{t('Kembali ke atas','Back to top')} <Icon name="up"/></a>
+</footer>
+</body>
+</html>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;color:#1e3356;font:17px/1.62 "Segoe UI",Arial,sans-serif}
+  .wrap{width:min(88%,1160px);margin:auto}
+  header,nav,.brand,footer,.button{display:flex;align-items:center;justify-content:space-between}
+  header,footer{padding:20px 0}
+  a{color:inherit;text-decoration:none}
+  a:hover,summary:hover{text-decoration:underline;text-underline-offset:5px}
+  a:focus-visible,summary:focus-visible{outline:3px solid #e69532;outline-offset:4px}
+  .brand{gap:12px;font-size:21px;font-weight:800;letter-spacing:-.7px}
+  nav{gap:32px;font-size:15px;font-weight:600}
+  nav a,footer a,.contact a{display:inline-flex;align-items:center;gap:8px}
+  header nav a:last-child{color:#204fa4}
+  footer nav{--icon-size:21px}
+  .register{color:#096738;background:#e1f7ea;padding:10px 14px;border-radius:24px}
+  .hero,.dark{background:#263f6b;color:white}
+  .intro,.pair{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:7%}
+  .intro{grid-template-columns:1fr 51%;gap:3%;padding:70px 0}
+  .intro img{width:100%;height:auto;border-radius:12px}
+  small{font:bold 12px Arial;letter-spacing:2px;text-transform:uppercase;color:#2453a4}
+  .hero small,.dark small{color:#b9d6ff}
+  small:before{content:"";display:inline-block;width:32px;height:2px;vertical-align:middle;background:currentColor;margin-right:12px}
+  h1,h2,h3{line-height:1.1;letter-spacing:-.045em;margin:16px 0 22px}
+  h1{font-size:clamp(38px,4vw,56px);text-wrap:balance}
+  em{color:#ffdda9}
+  .button{display:inline-flex;gap:24px;margin-top:10px;padding:13px 22px;border-radius:6px;background:white;color:#203f7a;font-size:15px;font-weight:700}
+  section{padding:78px 0}
+  h2{font-size:clamp(34px,3.4vw,48px)}
+  h3{font-size:27px}
+  p,li{color:#45566e}
+  .pledge,.light{background:#f1f5fb}
+  .pledge,.contact{padding:30px 36px;border-left:4px solid #2653a4}
+  ol{padding-left:22px;margin:0}
+  li{padding:6px 0 6px 10px}
+  li::marker{color:#2453a4;font-weight:bold}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid #ccd6e4;margin-top:40px;padding:28px 0 18px}
+  .stats div{display:flex;align-items:center;gap:14px}
+  b{color:#204fa4;font:bold italic 44px Arial;letter-spacing:-2px}
+  footer{font-size:14px;color:#52637b;gap:20px;flex-wrap:wrap}
+  .directory{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;list-style:none;padding:0;margin:32px 0 0}
+  .directory li{padding:0}
+  .directory a{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:white;border-radius:8px;height:100%;min-height:84px;font-size:14px}
+  .directory a:hover{background:#e1ebff}
+  .directory{--icon-size:21px}
+  footer nav{flex-wrap:wrap;gap:14px 24px}
+  .languages{width:auto;gap:4px;flex-wrap:nowrap}
+  .languages a{width:42px;height:40px;justify-content:center;border:2px solid transparent;border-radius:9px}
+  .languages svg{width:28px;height:19px;border-radius:3px;box-shadow:0 0 0 1px #18356230}
+  .languages a:hover{background:#eef4ff}
+  .languages a[aria-current]{background:#eaf1ff;border-color:#2453a4}
+  @media(max-width:1150px){
+    header{flex-wrap:wrap;gap:12px}
+    header nav:first-of-type{order:3;width:100%;justify-content:space-between}
+  }
+  .event,.person{padding:16px 0;border-bottom:1px solid #ccd6e4;font-size:15px;color:#45566e}
+  .event{display:grid;grid-template-columns:23% 1fr 26%;gap:10px}
+  strong{display:block;font-size:18px;color:#1e3356}
+  summary{cursor:pointer;padding:20px 0;color:#204fa4;font-weight:600}
+  .dark p{color:#eff5ff}
+  .topics{display:flex;flex-wrap:wrap;gap:8px}
+  .topics span{font-size:14px;border:1px solid #7994bc;padding:4px 14px;border-radius:24px}
+  .contact{background:#1e3356;border-color:#ffdda9}
+  .contact a{color:#ffdda9;font-weight:700;overflow-wrap:anywhere}
+  @media(max-width:900px){
+    .intro,.pair{grid-template-columns:1fr;gap:26px}
+    .intro img{max-width:596px;justify-self:center}
+    .intro,section{padding:46px 0}
+    .stats div{display:block}b{display:block;font-size:35px}
+    .stats{gap:14px;font-size:14px}
+    nav{gap:16px}
+  }
+  @media(max-width:700px){
+    header{gap:12px 0;padding:14px 0}
+    .brand{font-size:clamp(15px,4.6vw,21px);gap:6px}
+    .brand img{width:30px;height:auto}
+    .languages a{width:36px}
+    .languages svg{width:24px;height:16px}
+    nav{width:100%;font-size:13px;gap:6px;flex-wrap:wrap}
+    .event{grid-template-columns:1fr;gap:2px}
+    .contact,.pledge{padding:18px}
+    footer{font-size:13px}
+    footer nav{display:flex;justify-content:flex-start;gap:16px;--icon-size:18px}
+    header nav{font-size:clamp(11px,3.3vw,13px)}
+    header nav a{flex-direction:column;gap:4px}
+  }
+</style>
