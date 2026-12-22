@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "dev": "astro",
+    "dev": "astro dev",
+    "api": "node server/local.mjs",
+    "seed": "node server/seed.mjs",
     "build": "astro build",
     "preview": "astro preview"
   },
@@ -11,6 +13,7 @@
   "author": "",
   "type": "module",
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "astro": "^7.5.2",
     "bootstrap-icons": "^1.13.2"
   }

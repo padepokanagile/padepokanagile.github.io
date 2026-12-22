@@ -21,6 +21,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+        env:
+          # Keduanya memang publik: ikut terkirim ke browser. Data dilindungi aturan akses di supabase/migrations.
+          PUBLIC_SUPABASE_URL: https://yxikopskbkgtgdlcsgiy.supabase.co
+          PUBLIC_SUPABASE_KEY: sb_publishable_l1-UBpL6kS52YsaV5Q89Rw_owhs8W-g
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

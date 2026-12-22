@@ -1,0 +1,445 @@
+import calendarIcon from 'bootstrap-icons/icons/calendar-event.svg?raw';
+import clockIcon from 'bootstrap-icons/icons/clock.svg?raw';
+import videoIcon from 'bootstrap-icons/icons/camera-video.svg?raw';
+import linkedinIcon from 'bootstrap-icons/icons/linkedin.svg?raw';
+import * as backend from './backend';
+import type { Class, Order, State, Training } from './types';
+
+const root = document.getElementById('app')!;
+const account = document.getElementById('account')!;
+const heroExtra = document.getElementById('hero-extra')!;
+const dialog = document.getElementById('profile') as HTMLDialogElement;
+let state: State | null = null;
+let tab = location.hash.slice(1) || 'jadwal';
+let notice: { text: string; bad?: boolean } | null = null;
+let editing: string | null = null;
+let filter = '';
+let day = ''; // tanggal terpilih di kalender, YYYY-MM-DD (WIB)
+let month = ''; // bulan yang tampil di kalender, YYYY-MM
+let busy = false; // mencegah klik ganda mengirim permintaan dua kali
+let mine: 'ikuti' | 'riwayat' | 'ajar' | 'profil' = 'ikuti';
+
+const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+// Tautan berasal dari isian pengguna, jadi hanya https yang boleh menjadi href.
+const link = (value: unknown) => /^https:\/\//i.test(String(value ?? '')) ? esc(value) : '#';
+const rupiah = (n: number) => 'Rp' + n.toLocaleString('id-ID');
+const wib = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('id-ID', { ...options, timeZone: 'Asia/Jakarta' });
+const dateFormat = wib({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const when = (iso: string) => dateFormat.format(new Date(iso)) + ' WIB';
+const part = (iso: string, options: Intl.DateTimeFormatOptions) => wib(options).format(new Date(iso));
+const statusLabel = { pending: 'Menunggu persetujuan admin', open: 'Dibuka', cancelled: 'Dibatalkan' };
+const icon = (svg: string) => `<span class="icon" aria-hidden="true">${svg}</span>`;
+
+// Warna aksen tiap training, tetap sama setiap kali dimuat.
+const accents = ['#2653a4', '#e69532', '#168049', '#c13584', '#7a4bc2', '#b5391f'];
+const accent = (id: string) => accents[[...id].reduce((sum, c) => sum + c.charCodeAt(0), 0) % accents.length];
+
+// Wajah pengguna: foto profil kalau ada, kalau tidak inisial namanya.
+function face(name: string, url: string | null | undefined, size = 44) {
+  const style = `style="--s:${size}px"`;
+  if (url && /^(https:\/\/|\/avatars\/)/.test(url)) return `<img class="face" ${style} width="${size}" height="${size}" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(word => word[0] ?? '').join('').toUpperCase();
+  return `<span class="face initials" ${style} aria-hidden="true">${esc(initials)}</span>`;
+}
+
+// Banner training: gambarnya kalau ada, kalau tidak corak dengan warna aksen training itu.
+function banner(t: Training) {
+  if (t.banner_url && /^(https:\/\/|\/banners\/)/.test(t.banner_url)) return `<div class="banner"><img src="${esc(t.banner_url)}" alt="" loading="lazy" referrerpolicy="no-referrer"></div>`;
+  return `<div class="banner auto" aria-hidden="true"><span>${esc(t.title.trim()[0]?.toUpperCase())}</span></div>`;
+}
+
+const training = (id: string) => state!.trainings.find(t => t.id === id);
+const myOrder = (classId: string) => state!.orders.find(o => o.class_id === classId && o.buyer_id === state!.user?.id);
+const upcoming = (c: Class) => new Date(c.starts_at) > new Date();
+// Tanggal WIB sebuah waktu, sebagai YYYY-MM-DD.
+const dayKey = (date: string | Date) => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Jakarta' }).format(new Date(date));
+const dayLabel = (key: string, options: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => new Intl.DateTimeFormat('id-ID', { ...options, timeZone: 'UTC' }).format(new Date(key + 'T00:00:00Z'));
+const openClasses = () => state!.classes.filter(c => c.status === 'open' && upcoming(c) && training(c.training_id)?.is_published);
+// Selesai dihitung dari waktu mulai ditambah durasi, supaya tautan ruang tetap ada selama kelas berlangsung.
+const finished = (c: Class) => new Date(c.starts_at).getTime() + (training(c.training_id)?.duration_minutes ?? 90) * 60000 < Date.now();
+
+function payBox(order: Order, t: Training) {
+  return `<div class="pay">
+    <p>Bayar <b>${rupiah(order.amount_idr)}</b> lewat Lynk.id memakai email <b>${esc(order.buyer_email)}</b>. Email itu yang kami pakai untuk mencocokkan pembayaranmu, jadi jangan diganti saat checkout.</p>
+    <div class="row">
+      ${t.lynk_url ? `<a class="btn gold" href="${link(t.lynk_url)}" target="_blank" rel="noopener">Bayar di Lynk.id</a>` : '<span class="muted">Tautan Lynk.id belum diisi admin.</span>'}
+      ${state!.local ? `<button class="btn ghost" data-do="simulate" data-id="${order.id}">Simulasikan pembayaran (lokal)</button>` : ''}
+      <button class="btn ghost" data-do="refresh" data-id="${order.id}">Cek status</button>
+      <button class="btn ghost" data-do="cancel-order" data-id="${order.id}">Batalkan</button>
+    </div>
+  </div>`;
+}
+
+function cardTop(c: Class, t: Training) {
+  return `<div class="top">
+      <div class="date"><b>${part(c.starts_at, { day: 'numeric' })}</b><span>${part(c.starts_at, { month: 'short' })}</span></div>
+      <div>
+        <h3>${esc(t.title)}</h3>
+        <p class="meta">${icon(calendarIcon)}${part(c.starts_at, { weekday: 'long' })}, ${part(c.starts_at, { hour: '2-digit', minute: '2-digit' })} WIB</p>
+        <p class="meta">${icon(clockIcon)}${t.duration_minutes} menit ${icon(videoIcon)}Online</p>
+      </div>
+    </div>`;
+}
+
+function classCard(c: Class) {
+  const t = training(c.training_id);
+  if (!t) return '';
+  const order = myOrder(c.id);
+  const left = Math.max(c.capacity - c.paid, 0);
+  const full = left === 0;
+  let action = '';
+  if (order && c.status === 'cancelled') action = `<p><span class="tag cancelled">Dibatalkan</span></p>${order.status === 'paid' ? '<p class="muted">Kelas ini dibatalkan. Hubungi <a class="textlink" href="mailto:pendekar.agile@gmail.com">pendekar.agile@gmail.com</a> soal pembayaranmu.</p>' : ''}`;
+  else if (order?.status === 'paid') action = `<p class="ok">Kamu sudah terdaftar.</p>${c.meeting_url ? `<a class="btn" href="${link(c.meeting_url)}" target="_blank" rel="noopener">${icon(videoIcon)}Masuk ke ruang kelas</a>` : ''}`;
+  else if (order) action = payBox(order, t);
+  else if (c.teacher_id === state!.user?.id) action = '<p class="muted">Kamu pengajar kelas ini.</p>';
+  else action = `<div class="buy"><div class="price">${rupiah(t.price_idr)}<span>per orang</span></div>${full ? '<span class="tag cancelled">Penuh</span>' : `<button class="btn gold" data-do="buy" data-id="${c.id}">Daftar</button>`}</div>`;
+  return `<article class="card" id="kelas-${c.id}" style="--c:${accent(t.id)}">
+    ${banner(t)}
+    <div class="info">${cardTop(c, t)}
+    <button class="teacher" data-do="profile" data-id="${c.teacher_id}" aria-label="Lihat profil ${esc(c.teacher_name)}">${face(c.teacher_name, c.teacher_avatar, 48)}<div><span>Pengajar</span><strong>${esc(c.teacher_name)}</strong>${c.teacher_headline ? `<em>${esc(c.teacher_headline)}</em>` : ''}<i>Lihat profil</i></div></button></div>
+    ${t.description ? `<p class="desc">${esc(t.description.replace(/\s*\[contoh\]$/, ''))}</p>` : ''}
+    <div class="seats"><div class="bar"><i style="width:${Math.min(100, Math.round(c.paid / c.capacity * 100))}%"></i></div><span>${full ? 'Semua kursi terisi' : `Sisa ${left} dari ${c.capacity} kursi`}</span></div>
+    ${action}
+  </article>`;
+}
+
+// Kelas yang sudah lewat: ringkas, tanpa sisa kursi dan tautan ruang.
+function pastCard(c: Class) {
+  const t = training(c.training_id);
+  if (!t) return '';
+  const next = openClasses().some(k => k.training_id === t.id);
+  return `<article class="card" style="--c:${accent(t.id)}">
+    ${banner(t)}
+    <div class="info">${cardTop(c, t)}
+    <button class="teacher" data-do="profile" data-id="${c.teacher_id}" aria-label="Lihat profil ${esc(c.teacher_name)}">${face(c.teacher_name, c.teacher_avatar, 48)}<div><span>Pengajar</span><strong>${esc(c.teacher_name)}</strong><i>Lihat profil</i></div></button></div>
+    <div class="row"><span class="tag open">Selesai</span><span class="muted">${part(c.starts_at, { day: 'numeric', month: 'long', year: 'numeric' })}</span>${next ? `<button class="textlink" data-do="again" data-id="${t.id}">Lihat jadwal berikutnya</button>` : ''}</div>
+  </article>`;
+}
+
+function teachers() {
+  const byTeacher = new Map<string, { id: string; name: string; avatar: string | null; headline: string | null; count: number }>();
+  for (const c of openClasses()) {
+    const entry = byTeacher.get(c.teacher_id) ?? { id: c.teacher_id, name: c.teacher_name, avatar: c.teacher_avatar, headline: c.teacher_headline, count: 0 };
+    entry.count++;
+    byTeacher.set(c.teacher_id, entry);
+  }
+  return [...byTeacher.values()];
+}
+
+function showProfile(teacherId: string) {
+  const classes = state!.classes.filter(c => c.teacher_id === teacherId);
+  const c = classes[0];
+  if (!c) return;
+  const open = classes.filter(c => c.status === 'open' && upcoming(c));
+  dialog.innerHTML = `<button class="close" data-do="close-profile" aria-label="Tutup">×</button>
+    <div class="head">${face(c.teacher_name, c.teacher_avatar, 112)}
+      <div><h2>${esc(c.teacher_name)}</h2>${c.teacher_headline ? `<p class="headline">${esc(c.teacher_headline)}</p>` : ''}
+      ${c.teacher_linkedin ? `<a class="linkedin" href="${link(c.teacher_linkedin)}" target="_blank" rel="noopener">${icon(linkedinIcon)}LinkedIn</a>` : ''}</div>
+    </div>
+    ${c.teacher_bio ? `<p class="bio">${esc(c.teacher_bio)}</p>` : '<p class="muted">Pengajar ini belum menulis bio.</p>'}
+    ${open.length ? `<h3>Kelas mendatang</h3><ul class="upcoming">${open.map(k => `<li style="--c:${accent(k.training_id)}"><b>${esc(training(k.training_id)?.title)}</b><span>${when(k.starts_at)}</span></li>`).join('')}</ul>` : ''}`;
+  dialog.showModal();
+}
+
+function profileForm() {
+  const user = state!.user!;
+  return `<h2>Profil saya</h2>
+    <form class="form panel" data-form="profile">
+      <div class="who">${face(user.full_name, user.avatar_url, 64)}<p class="muted">Profil ini tampil ke calon peserta saat kamu mengajar. Ceritakan pengalamanmu supaya mereka yakin mendaftar.</p></div>
+      <label>Nama<input name="full_name" required maxlength="100" value="${esc(user.full_name)}"></label>
+      <label>Peran atau keahlian<input name="headline" maxlength="120" placeholder="Contoh: Agile Coach, 5 tahun mendampingi tim produk" value="${esc(user.headline)}"></label>
+      <label>Bio<textarea name="bio" rows="5" maxlength="1200" placeholder="Pengalamanmu, cara mengajarmu, dan apa yang dibawa pulang peserta.">${esc(user.bio)}</textarea></label>
+      <label>Tautan LinkedIn<input type="url" name="linkedin_url" placeholder="https://www.linkedin.com/in/..." pattern="https://.*" value="${esc(user.linkedin_url)}"></label>
+      <button class="btn gold">Simpan profil</button>
+    </form>`;
+}
+
+function calendar(open: Class[]) {
+  const today = dayKey(new Date());
+  const byDay = new Map<string, Class[]>();
+  for (const c of open) byDay.set(dayKey(c.starts_at), [...(byDay.get(dayKey(c.starts_at)) ?? []), c]);
+  const keys = [...byDay.keys()].sort();
+  const firstMonth = today.slice(0, 7);
+  const lastMonth = keys[keys.length - 1].slice(0, 7);
+  // Awalnya tampilkan bulan kelas terdekat.
+  if (!month || month < firstMonth || month > lastMonth) month = keys[0].slice(0, 7);
+  const [year, m] = month.split('-').map(Number);
+  const offset = (new Date(Date.UTC(year, m - 1, 1)).getUTCDay() + 6) % 7; // Senin di kolom pertama
+  const length = new Date(Date.UTC(year, m, 0)).getUTCDate();
+  const cells = Array.from({ length }, (_, i) => {
+    const key = month + '-' + String(i + 1).padStart(2, '0');
+    const classes = byDay.get(key);
+    const mark = key === today ? ' today' : '';
+    if (!classes) return `<span class="day${mark}${key < today ? ' past' : ''}">${i + 1}</span>`;
+    return `<button class="day has${mark}" data-do="day" data-id="${key}" aria-pressed="${key === day}" aria-label="${dayLabel(key)}, ${classes.length} kelas">${i + 1}<span class="dots">${classes.slice(0, 3).map(c => `<i style="--c:${accent(c.training_id)}"></i>`).join('')}</span></button>`;
+  });
+  const pendekar = teachers();
+  const picked = byDay.get(day);
+  return `<div class="calendar">
+    <div class="cal-head"><button data-do="month" data-id="-1" aria-label="Bulan sebelumnya" ${month <= firstMonth ? 'disabled' : ''}>‹</button><strong aria-live="polite">${dayLabel(month + '-01', { month: 'long', year: 'numeric' })}</strong><button data-do="month" data-id="1" aria-label="Bulan berikutnya" ${month >= lastMonth ? 'disabled' : ''}>›</button></div>
+    <div class="cal-grid">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(name => `<span class="dow">${name}</span>`).join('')}${'<span></span>'.repeat(offset)}${cells.join('')}</div>
+    <div class="cal-foot">${picked
+      ? picked.map(c => `<button class="pick" data-do="goto" data-id="${c.id}" style="--c:${accent(c.training_id)}">${face(c.teacher_name, c.teacher_avatar, 36)}<span><b>${esc(training(c.training_id)?.title)}</b>${part(c.starts_at, { hour: '2-digit', minute: '2-digit' })} WIB · ${esc(c.teacher_name)}</span></button>`).join('')
+      : `<div class="summary"><div class="stack">${pendekar.slice(0, 5).map(p => face(p.name, p.avatar, 36)).join('')}</div><p><b>${pendekar.length} Pendekar</b>, <b>${open.length} kelas</b> mendatang. Pilih tanggal yang bertanda.</p></div>`}</div>
+  </div>`;
+}
+
+function viewSchedule() {
+  const open = openClasses();
+  const offered = state!.trainings.filter(t => open.some(c => c.training_id === t.id));
+  if (filter && !offered.some(t => t.id === filter)) filter = '';
+  const shown = day ? open.filter(c => dayKey(c.starts_at) === day) : filter ? open.filter(c => c.training_id === filter) : open;
+  const withoutClass = state!.trainings.filter(t => t.is_published && !offered.includes(t));
+  const pendekar = teachers();
+  return `${pendekar.length ? `<section class="pendekar">
+      <h2>Pendekar yang mengajar</h2>
+      <ul>${pendekar.map(p => `<li><button data-do="profile" data-id="${p.id}">${face(p.name, p.avatar, 84)}<strong>${esc(p.name)}</strong>${p.headline ? `<span>${esc(p.headline)}</span>` : ''}<span class="count">${p.count} kelas · lihat profil</span></button></li>`).join('')}</ul>
+    </section>` : ''}
+    <h2>Jadwal kelas</h2>
+    ${offered.length > 1 || day ? `<div class="chips"><button data-do="filter" data-id="" ${filter || day ? '' : 'aria-pressed="true"'}>Semua</button>${day ? `<button data-do="filter" data-id="" aria-pressed="true" aria-label="Hapus pilihan tanggal">${dayLabel(day)} ×</button>` : ''}${offered.map(t => `<button data-do="filter" data-id="${t.id}" style="--c:${accent(t.id)}" ${filter === t.id ? 'aria-pressed="true"' : ''}>${esc(t.title)}</button>`).join('')}</div>` : ''}
+    ${shown.length ? `<div class="grid">${shown.map(classCard).join('')}</div>` : '<p class="empty">Belum ada kelas yang dibuka.</p>'}
+    ${withoutClass.length ? `<h2>Belum ada jadwalnya</h2>
+      <p class="muted">Kuasai topiknya? Buka kelasmu sendiri.</p>
+      <div class="grid">${withoutClass.map(t => `<article class="card slim" style="--c:${accent(t.id)}">
+        ${banner(t)}
+        <h3>${esc(t.title)}</h3>
+        <p class="meta">${icon(clockIcon)}${t.duration_minutes} menit · ${rupiah(t.price_idr)}</p>
+        ${t.description ? `<p class="desc">${esc(t.description.replace(/\s*\[contoh\]$/, ''))}</p>` : ''}
+        <button class="btn ghost" data-do="open-class">Buka kelas untuk training ini</button>
+      </article>`).join('')}</div>` : ''}`;
+}
+
+function viewMine() {
+  const user = state!.user;
+  if (!user) return '<h2>Kelas saya</h2><p class="empty">Masuk dulu untuk melihat kelas yang kamu ikuti dan membuka kelas baru.</p>';
+  const mineClasses = state!.classes.filter(c => myOrder(c.id));
+  const joined = mineClasses.filter(c => !finished(c));
+  // Riwayat hanya berisi kelas yang dibayar dan benar-benar berjalan, terbaru di atas.
+  const past = mineClasses.filter(c => finished(c) && c.status === 'open' && myOrder(c.id)?.status === 'paid').reverse();
+  const teaching = state!.classes.filter(c => c.teacher_id === user.id);
+  const published = state!.trainings.filter(t => t.is_published);
+  const subtabs = [['ikuti', 'Saya ikuti', joined.length], ['riwayat', 'Riwayat', past.length], ['ajar', 'Saya ajar', teaching.length], ['profil', 'Profil saya', 0]] as const;
+  const nav = `<nav class="subtabs" aria-label="Kelas saya">${subtabs.map(([id, label, count]) => `<button data-do="mine" data-id="${id}" ${mine === id ? 'aria-current="page"' : ''}>${label}${count ? ` <i>${count}</i>` : ''}</button>`).join('')}</nav>`;
+  if (mine === 'profil') return nav + profileForm();
+  if (mine === 'riwayat') return `${nav}<h2>Kelas yang sudah selesai</h2>
+    ${past.length ? `<div class="grid">${past.map(pastCard).join('')}</div>` : '<p class="empty">Belum ada. Kelas yang kamu ikuti pindah ke sini setelah selesai.</p>'}`;
+  if (mine === 'ikuti') return `${nav}<h2>Kelas yang saya ikuti</h2>
+    ${joined.length ? `<div class="grid">${joined.map(classCard).join('')}</div>` : '<p class="empty">Tidak ada kelas mendatang yang kamu ikuti. <button class="textlink" data-do="tab" data-id="jadwal">Lihat jadwal</button></p>'}`;
+  return `${nav}<h2>Kelas yang saya ajar</h2>
+    ${teaching.length ? `<div class="grid">${teaching.map(c => {
+      const t = training(c.training_id);
+      const people = state!.orders.filter(o => o.class_id === c.id && o.status === 'paid');
+      return `<article class="card" style="--c:${accent(c.training_id)}">
+        ${t ? banner(t) + cardTop(c, t) : ''}
+        <p><span class="tag ${c.status}">${c.status === 'open' && finished(c) ? 'Selesai' : c.status === 'pending' && !upcoming(c) ? 'Lewat waktu' : statusLabel[c.status]}</span></p>
+        <p class="meta">Peserta lunas: ${people.length} dari ${c.capacity}</p>
+        ${people.length ? `<ul class="people">${people.map(o => `<li>${face(o.buyer_name, o.buyer_avatar, 32)}<span>${esc(o.buyer_name)}<br><span class="muted">${esc(o.buyer_email)}</span></span></li>`).join('')}</ul>` : ''}
+        <div class="row">
+          ${c.meeting_url ? `<a class="btn ghost" href="${link(c.meeting_url)}" target="_blank" rel="noopener">${icon(videoIcon)}Ruang kelas</a>` : ''}
+          ${c.status !== 'cancelled' && !finished(c) ? `<button class="btn ghost" data-do="cancel-class" data-id="${c.id}">Batalkan kelas</button>` : ''}
+        </div>
+      </article>`; }).join('')}</div>` : '<p class="empty">Kamu belum membuka kelas.</p>'}
+    <h2>Buka kelas baru</h2>
+    ${published.length ? `<form class="form panel" data-form="class">
+      <label>Training<select name="training_id" required>${published.map(t => `<option value="${t.id}">${esc(t.title)} (${t.duration_minutes} menit, ${rupiah(t.price_idr)})</option>`).join('')}</select></label>
+      <label>Waktu mulai (WIB)<input type="datetime-local" name="starts_at" required></label>
+      <label>Kuota peserta<input type="number" name="capacity" min="1" value="20" required></label>
+      <label>Tautan ruang online (Zoom, Google Meet)<input type="url" name="meeting_url" placeholder="https://" pattern="https://.*" required></label>
+      <p class="muted">Kelas tampil di jadwal setelah disetujui admin. Tautan ruang hanya terlihat oleh peserta yang sudah membayar.</p>
+      <button class="btn gold">Ajukan kelas</button>
+    </form>` : '<p class="empty">Belum ada training yang bisa dibuka kelasnya. Admin perlu membuat training lebih dulu.</p>'}`;
+}
+
+// Yang masih perlu ditangani admin; kelas yang sudah lewat atau batal tidak dihitung.
+function waiting() {
+  return {
+    pendingClasses: state!.classes.filter(c => c.status === 'pending' && upcoming(c)),
+    pendingOrders: state!.orders.filter(o => { const c = state!.classes.find(c => c.id === o.class_id); return o.status === 'pending' && c?.status === 'open' && !finished(c); }),
+  };
+}
+
+function viewAdmin() {
+  const t = editing ? training(editing) : undefined;
+  const { pendingClasses, pendingOrders } = waiting();
+  const describe = (classId: string) => { const c = state!.classes.find(c => c.id === classId); return c ? esc(training(c.training_id)?.title) + ', ' + when(c.starts_at) : ''; };
+  return `<h2>Kelas yang menunggu persetujuan</h2>
+    ${pendingClasses.length ? `<table>${pendingClasses.map(c => `<tr>
+      <td><div class="who">${face(c.teacher_name, c.teacher_avatar, 40)}<div><b>${esc(training(c.training_id)?.title)}</b><br><span class="muted">${when(c.starts_at)} · ${esc(c.teacher_name)} · kuota ${c.capacity}</span></div></div></td>
+      <td><div class="row"><button class="btn" data-do="approve" data-id="${c.id}">Setujui</button><button class="btn ghost" data-do="cancel-class" data-id="${c.id}">Tolak</button></div></td>
+    </tr>`).join('')}</table>` : '<p class="empty">Tidak ada.</p>'}
+    <h2>Pesanan yang belum dibayar</h2>
+    ${pendingOrders.length ? `<table>${pendingOrders.map(o => `<tr>
+      <td><div class="who">${face(o.buyer_name, o.buyer_avatar, 40)}<div><b>${esc(o.buyer_name)}</b> &lt;${esc(o.buyer_email)}&gt;<br><span class="muted">${describe(o.class_id)} · ${rupiah(o.amount_idr)}</span></div></div></td>
+      <td><button class="btn ghost" data-do="mark-paid" data-id="${o.id}">Tandai lunas</button></td>
+    </tr>`).join('')}</table>` : '<p class="empty">Tidak ada.</p>'}
+    <h2>Pembayaran Lynk.id yang belum cocok</h2>
+    <p class="muted">Pembayaran masuk tetapi tidak ada pesanan dengan email dan judul produk yang sama. Cari pesanannya di atas dan tandai lunas, lalu klik Sudah ditangani di sini.</p>
+    ${state!.events.length ? `<table>${state!.events.map(e => `<tr>
+      <td><b>${esc(e.email)}</b><br><span class="muted">${esc(e.item_titles.join(', '))} · ${e.grand_total == null ? '' : rupiah(e.grand_total)} · ref ${esc(e.ref_id)}</span></td>
+      <td class="muted">${when(e.created_at)}</td>
+      <td><button class="btn ghost" data-do="resolve" data-id="${e.id}">Sudah ditangani</button></td>
+    </tr>`).join('')}</table>` : '<p class="empty">Tidak ada.</p>'}
+    <h2 id="form-training">${t ? 'Ubah training' : 'Buat training'}</h2>
+    <form class="form panel" data-form="training" data-key="${t?.id ?? ''}">
+      <label>Judul<input name="title" required maxlength="200" value="${esc(t?.title)}"></label>
+      <label>Deskripsi<textarea name="description" rows="3">${esc(t?.description)}</textarea></label>
+      <label>Gambar banner (tautan)<input name="banner_url" maxlength="500" placeholder="https://..." pattern="(https://|/banners/).*" value="${esc(t?.banner_url)}"></label>
+      <p class="muted">Gambar mendatar, rasio 5:2 (misalnya 1200 × 480). Kalau dikosongkan, training memakai corak berwarna sebagai gantinya.</p>
+      <label>Durasi (menit)<input type="number" name="duration_minutes" min="1" required value="${t?.duration_minutes ?? 90}"></label>
+      <label>Harga (Rp)<input type="number" name="price_idr" min="1" required value="${t?.price_idr ?? 75000}"></label>
+      <label>Tautan produk Lynk.id<input type="url" name="lynk_url" placeholder="https://lynk.id/..." value="${esc(t?.lynk_url)}"></label>
+      <label>Judul produk di Lynk.id<input name="lynk_title" maxlength="200" value="${esc(t?.lynk_title)}"></label>
+      <p class="muted">Judul harus sama persis dengan judul produk di Lynk.id. Pembayaran dicocokkan lewat judul ini dan email pembeli.</p>
+      <label class="check"><input type="checkbox" name="is_published" ${t?.is_published ? 'checked' : ''}> Tampilkan ke publik</label>
+      <div class="row"><button class="btn gold">${t ? 'Simpan perubahan' : 'Buat training'}</button>${t ? '<button type="button" class="btn ghost" data-do="edit" data-id="">Batal</button>' : ''}</div>
+    </form>
+    <h2>Daftar training</h2>
+    ${state!.trainings.length ? `<table><tr><th>Judul</th><th>Harga</th><th>Status</th><th></th></tr>${state!.trainings.map(t => `<tr>
+      <td><div class="who" style="--c:${accent(t.id)}">${banner(t)}<div><b>${esc(t.title)}</b><br><span class="muted">${t.duration_minutes} menit${t.lynk_url ? '' : ' · tautan Lynk.id belum diisi'}${t.banner_url ? '' : ' · banner belum diisi'}</span></div></div></td>
+      <td>${rupiah(t.price_idr)}</td><td><span class="tag ${t.is_published ? 'open' : 'cancelled'}">${t.is_published ? 'Tampil' : 'Draf'}</span></td>
+      <td><div class="row"><button class="btn ghost" data-do="edit" data-id="${t.id}">Ubah</button><button class="btn ghost" data-do="publish" data-id="${t.id}">${t.is_published ? 'Sembunyikan' : 'Tampilkan'}</button></div></td>
+    </tr>`).join('')}</table>` : '<p class="empty">Belum ada training.</p>'}`;
+}
+
+// Halaman digambar ulang utuh, jadi isian formulir yang belum dikirim disalin ke formulir barunya.
+type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+const formKey = (form: HTMLFormElement) => form.dataset.form + ':' + (form.dataset.key ?? '');
+const fields = (form: HTMLFormElement) => [...form.elements].filter((el): el is Field => 'name' in el && !!el.name && el.tagName !== 'BUTTON');
+function draw(html: string) {
+  const drafts = new Map([...root.querySelectorAll('form')].map(form => [formKey(form), fields(form)]));
+  root.innerHTML = html;
+  for (const form of root.querySelectorAll('form')) {
+    const draft = drafts.get(formKey(form));
+    for (const field of fields(form)) {
+      const old = draft?.find(el => el.name === field.name);
+      if (!old) continue;
+      if (old instanceof HTMLSelectElement) { if (old.selectedIndex > 0) field.value = old.value; }
+      else if (old.type === 'checkbox') { if ((old as HTMLInputElement).checked !== (old as HTMLInputElement).defaultChecked) (field as HTMLInputElement).checked = (old as HTMLInputElement).checked; }
+      else if (old.value !== old.defaultValue) field.value = old.value;
+    }
+  }
+}
+
+function render() {
+  if (!state) return;
+  const user = state.user;
+  if (!['jadwal', 'saya', 'admin', 'masuk'].includes(tab) || (tab === 'admin' && !user?.is_admin) || (tab === 'masuk' && user)) tab = 'jadwal';
+  account.innerHTML = user
+    ? `${face(user.full_name, user.avatar_url, 36)}<span>${esc(user.full_name)}${user.is_admin ? ' (admin)' : ''}</span><button class="btn ghost" data-do="logout">Keluar</button>`
+    : `<button class="btn" data-do="login">Masuk dengan Google</button>`;
+  const open = openClasses();
+  if (day && !open.some(c => dayKey(c.starts_at) === day)) day = '';
+  // Isi kalender diganti utuh, jadi fokus keyboard dikembalikan ke tombol yang sama.
+  const focused = heroExtra.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : null;
+  heroExtra.innerHTML = open.length ? calendar(open) : '';
+  if (focused?.do) heroExtra.querySelector<HTMLElement>(`[data-do="${focused.do}"][data-id="${focused.id}"]`)?.focus();
+  const { pendingClasses, pendingOrders } = waiting();
+  const pendingCount = pendingClasses.length + pendingOrders.length + state.events.length;
+  const tabs = [['jadwal', 'Jadwal'], ['saya', 'Kelas saya'], ...(user?.is_admin ? [['admin', 'Admin' + (pendingCount ? ` <i>${pendingCount}</i>` : '')]] : [])];
+  const login = !state.local ? `<h2>Masuk</h2><p class="muted">Pakai akun Google-mu untuk mendaftar atau membuka kelas.</p><button class="btn gold" data-do="login">Masuk dengan Google</button>` : `<h2>Masuk</h2>
+    <p class="muted">Backend lokal belum tersambung ke Google. Untuk sementara, masuk dengan email apa saja; pengguna pertama otomatis menjadi admin.</p>
+    <form class="form panel" data-form="login">
+      <label>Email<input type="email" name="email" required autocomplete="email"></label>
+      <label>Nama<input name="name" maxlength="100" autocomplete="name"></label>
+      <button class="btn gold">Masuk</button>
+    </form>`;
+  draw(`<nav class="tabs">${tabs.map(([id, label]) => `<button data-do="tab" data-id="${id}" ${tab === id ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</nav>
+    ${notice ? `<p class="notice ${notice.bad ? 'bad' : ''}" role="status">${esc(notice.text)}</p>` : ''}
+    ${tab === 'masuk' && !user ? login : tab === 'admin' ? viewAdmin() : tab === 'saya' ? viewMine() : viewSchedule()}`);
+}
+
+async function refresh() {
+  state = await backend.getState();
+  render();
+}
+
+async function act(work: () => Promise<unknown>, done?: string, form?: HTMLFormElement) {
+  if (busy) return;
+  busy = true;
+  try {
+    const result = await work();
+    form?.reset(); // sudah terkirim, isiannya tidak perlu dipertahankan
+    notice = done ? { text: done } : result && typeof result === 'object' && 'text' in result ? result as typeof notice : null;
+    await refresh();
+    return result;
+  } catch (error) {
+    notice = { text: (error as Error).message, bad: true };
+    if (state) render(); else root.innerHTML = `<p class="notice bad">${esc(notice.text)}</p>`;
+  } finally {
+    busy = false;
+  }
+}
+
+document.addEventListener('click', event => {
+  const target = (event.target as HTMLElement).closest<HTMLElement>('[data-do]');
+  if (!target) return;
+  const id = target.dataset.id ?? '';
+  switch (target.dataset.do) {
+    case 'tab': tab = id; history.replaceState(null, '', '#' + id); notice = null; render(); break;
+    case 'filter': filter = id; day = ''; render(); break;
+    case 'month': {
+      const [year, m] = month.split('-').map(Number);
+      month = new Date(Date.UTC(year, m - 1 + Number(id), 1)).toISOString().slice(0, 7);
+      render(); break;
+    }
+    case 'day':
+      day = day === id ? '' : id; filter = ''; notice = null;
+      if (tab !== 'jadwal') { tab = 'jadwal'; history.replaceState(null, '', '#jadwal'); }
+      render(); break;
+    case 'goto':
+      if (tab !== 'jadwal') { tab = 'jadwal'; history.replaceState(null, '', '#jadwal'); render(); }
+      document.getElementById('kelas-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); break;
+    case 'again': tab = 'jadwal'; filter = id; day = ''; notice = null; history.replaceState(null, '', '#jadwal'); render(); document.querySelector('.chips')?.scrollIntoView({ behavior: 'smooth' }); break;
+    case 'mine': mine = id as typeof mine; notice = null; render(); break;
+    case 'profile': showProfile(id); break;
+    case 'close-profile': dialog.close(); break;
+    case 'open-class': tab = 'saya'; mine = 'ajar'; history.replaceState(null, '', '#saya'); notice = null; render(); document.querySelector('form[data-form=class]')?.scrollIntoView({ behavior: 'smooth' }); break;
+    case 'login':
+      if (state?.local === false) act(backend.loginGoogle);
+      else { tab = 'masuk'; history.replaceState(null, '', '#masuk'); notice = null; render(); }
+      break;
+    case 'refresh': act(async () => {
+      const paid = (await backend.getState()).orders.find(o => o.id === id)?.status === 'paid';
+      return { text: paid ? 'Pembayaran sudah kami terima. Kamu sudah terdaftar.' : 'Pembayaran belum kami terima. Tunggu sebentar, lalu cek lagi.' };
+    }); break;
+    case 'resolve': act(() => backend.resolveEvent(id), 'Pembayaran ditandai sudah ditangani.'); break;
+    case 'logout': act(async () => { await backend.logout(); mine = 'ikuti'; editing = null; filter = ''; day = ''; }); break;
+    case 'buy':
+      if (!state?.user) { tab = 'masuk'; notice = { text: 'Masuk dulu untuk mendaftar kelas.' }; render(); break; }
+      act(() => backend.buy(id), 'Pesanan dibuat. Lanjutkan pembayarannya di kartu kelas.'); break;
+    case 'cancel-order': act(() => backend.cancelOrder(id), 'Pesanan dibatalkan.'); break;
+    case 'simulate': act(async () => {
+      const result = await backend.simulatePayment(id);
+      return result.matched?.length ? { text: 'Pembayaran simulasi diterima. Kamu sudah terdaftar.' } : { text: 'Pembayaran simulasi masuk, tetapi tidak cocok dengan pesanan. Periksa judul produk Lynk.id di training ini.', bad: true };
+    }); break;
+    case 'cancel-class': if (confirm('Batalkan kelas ini?')) act(() => backend.setClassStatus(id, 'cancelled'), 'Kelas dibatalkan.'); break;
+    case 'approve': act(() => backend.setClassStatus(id, 'open'), 'Kelas dibuka.'); break;
+    case 'mark-paid': act(() => backend.markPaid(id), 'Pesanan ditandai lunas.'); break;
+    case 'edit': editing = id || null; render(); if (editing) document.getElementById('form-training')?.scrollIntoView({ behavior: 'smooth' }); break;
+    case 'publish': act(() => backend.updateTraining(id, { is_published: !training(id)?.is_published })); break;
+  }
+});
+
+document.addEventListener('submit', event => {
+  const form = event.target as HTMLFormElement;
+  if (!form.dataset.form) return;
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(form)) as Record<string, string>;
+  if (form.dataset.form === 'profile') {
+    act(() => backend.updateProfile(values), 'Profil disimpan.', form);
+  } else if (form.dataset.form === 'login') {
+    act(() => backend.login(values.email, values.name)).then(() => { if (state?.user) { tab = 'jadwal'; history.replaceState(null, '', '#jadwal'); render(); } });
+  } else if (form.dataset.form === 'class') {
+    // Isian datetime-local dibaca sebagai WIB, di mana pun perangkat penggunanya berada.
+    act(() => backend.createClass({ ...values, capacity: Number(values.capacity), starts_at: new Date(values.starts_at + ':00+07:00').toISOString() }), 'Kelas diajukan. Menunggu persetujuan admin.', form);
+  } else if (form.dataset.form === 'training') {
+    const input = { ...values, duration_minutes: Number(values.duration_minutes), price_idr: Number(values.price_idr), is_published: 'is_published' in values };
+    const id = editing;
+    act(async () => { await (id ? backend.updateTraining(id, input) : backend.createTraining(input)); editing = null; }, id ? 'Training diperbarui.' : 'Training dibuat.', form);
+  }
+});
+
+// Klik di luar kotak profil menutupnya.
+dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+
+act(async () => {});

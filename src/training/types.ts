@@ -1,0 +1,6 @@
+export interface User { id: string; email: string; full_name: string; is_admin: number; avatar_url: string | null; headline: string | null; bio: string | null; linkedin_url: string | null }
+export interface Training { id: string; title: string; description: string; duration_minutes: number; price_idr: number; lynk_url: string | null; lynk_title: string | null; banner_url: string | null; is_published: number }
+export interface Class { id: string; training_id: string; teacher_id: string; teacher_name: string; teacher_avatar: string | null; teacher_headline: string | null; teacher_bio: string | null; teacher_linkedin: string | null; starts_at: string; capacity: number; status: 'pending' | 'open' | 'cancelled'; meeting_url: string | null; paid: number }
+export interface Order { id: string; class_id: string; buyer_id: string; buyer_name: string; buyer_avatar: string | null; buyer_email: string; amount_idr: number; status: 'pending' | 'paid'; paid_at: string | null }
+export interface PaymentEvent { id: string; email: string; item_titles: string[]; grand_total: number | null; ref_id: string; created_at: string }
+export interface State { user: User | null; trainings: Training[]; classes: Class[]; orders: Order[]; events: PaymentEvent[]; local: boolean }

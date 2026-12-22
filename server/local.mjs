@@ -1,0 +1,300 @@
+// Backend lokal untuk pengembangan: Node + SQLite, tanpa dependensi.
+// Jalankan: npm run api   (data tersimpan di server/data.db)
+// Aturan aksesnya sama dengan supabase/migrations, supaya nanti mudah dipindah ke Supabase.
+import { createServer } from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const PORT = Number(process.env.PORT || 8787);
+const MERCHANT_KEY = process.env.LYNK_MERCHANT_KEY || 'kunci-lokal';
+const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+const ORIGINS = (process.env.WEB_ORIGINS || 'http://localhost:4321,http://127.0.0.1:4321').split(',');
+
+const db = new DatabaseSync(process.env.DB_FILE || fileURLToPath(new URL('./data.db', import.meta.url)));
+db.exec([
+  'pragma foreign_keys = on',
+  'create table if not exists users (id text primary key, email text not null unique, full_name text not null, is_admin integer not null default 0, created_at text not null)',
+  'create table if not exists sessions (token text primary key, user_id text not null references users(id) on delete cascade)',
+  'create table if not exists trainings (id text primary key, title text not null, description text not null default \'\', duration_minutes integer not null default 90, price_idr integer not null, lynk_url text, lynk_title text, is_published integer not null default 0, created_at text not null)',
+  'create table if not exists classes (id text primary key, training_id text not null references trainings(id) on delete cascade, teacher_id text not null references users(id), starts_at text not null, capacity integer not null default 20, meeting_url text not null, status text not null default \'pending\', created_at text not null)',
+  'create table if not exists orders (id text primary key, class_id text not null references classes(id) on delete cascade, buyer_id text not null references users(id), buyer_email text not null, amount_idr integer not null, status text not null default \'pending\', lynk_ref_id text, paid_at text, created_at text not null, unique (class_id, buyer_id))',
+  'create table if not exists payment_events (id text primary key, message_id text not null unique, ref_id text, email text, item_titles text not null, grand_total integer, payload text not null, matched_order_id text, created_at text not null)',
+].join(';'));
+
+// Foto profil: nanti diisi dari akun Google; di lokal diisi oleh server/seed.mjs.
+// Profil pengajar (headline, bio, LinkedIn) ditulis sendiri oleh pengajarnya dan terlihat oleh calon peserta.
+for (const column of ['avatar_url', 'headline', 'bio', 'linkedin_url']) {
+  try { db.exec('alter table users add column ' + column + ' text'); } catch { /* kolom sudah ada */ }
+}
+try { db.exec('alter table trainings add column banner_url text'); } catch { /* kolom sudah ada */ }
+try { db.exec('alter table payment_events add column resolved_at text'); } catch { /* kolom sudah ada */ }
+
+const all = (sql, ...args) => db.prepare(sql).all(...args);
+const get = (sql, ...args) => db.prepare(sql).get(...args);
+const run = (sql, ...args) => db.prepare(sql).run(...args);
+const now = () => new Date().toISOString();
+
+class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+const fail = (status, message) => { throw new HttpError(status, message); };
+const text = (value, label, max = 2000) => {
+  const s = String(value ?? '').trim();
+  if (s.length > max) fail(400, label + ' terlalu panjang.');
+  return s;
+};
+const positive = (value, label) => {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n <= 0) fail(400, label + ' harus berupa angka lebih dari 0.');
+  return n;
+};
+const httpsUrl = (value, label, required) => {
+  const s = text(value, label, 500);
+  if (!s && !required) return null;
+  if (!/^https:\/\/\S+$/i.test(s)) fail(400, label + ' harus diawali https://');
+  return s;
+};
+
+// Banner training: tautan https, atau gambar bawaan situs di /banners/.
+const bannerUrl = value => {
+  const s = text(value, 'Gambar banner', 500);
+  if (!s) return null;
+  if (!/^(https:\/\/\S+|\/banners\/[\w.-]+)$/i.test(s)) fail(400, 'Gambar banner harus berupa tautan https://');
+  return s;
+};
+
+function trainingInput(body) {
+  const title = text(body.title, 'Judul', 200);
+  if (!title) fail(400, 'Judul wajib diisi.');
+  return {
+    title,
+    description: text(body.description, 'Deskripsi'),
+    duration_minutes: positive(body.duration_minutes ?? 90, 'Durasi'),
+    price_idr: positive(body.price_idr, 'Harga'),
+    lynk_url: httpsUrl(body.lynk_url, 'Tautan Lynk.id', false),
+    lynk_title: text(body.lynk_title, 'Judul produk Lynk.id', 200) || null,
+    banner_url: bannerUrl(body.banner_url),
+    is_published: body.is_published ? 1 : 0,
+  };
+}
+
+// Pembayaran dicocokkan lewat judul produk, jadi dua training tidak boleh memakai judul yang sama.
+function uniqueLynkTitle(title, exceptId = '') {
+  if (title && get('select 1 ok from trainings where lower(trim(lynk_title)) = lower(trim(?)) and id <> ?', title, exceptId)) fail(409, 'Judul produk Lynk.id itu sudah dipakai training lain.');
+}
+
+const paidCount = classId => get('select count(*) n from orders where class_id = ? and status = \'paid\'', classId).n;
+
+function state(user) {
+  const admin = !!user?.is_admin;
+  const uid = user?.id ?? '';
+  const trainings = all(// Peserta dan pengajar tetap melihat training kelasnya walaupun sudah disembunyikan.
+    'select * from trainings t where is_published = 1 or ? or exists (select 1 from classes c left join orders o on o.class_id = c.id where c.training_id = t.id and (c.teacher_id = ? or o.buyer_id = ?)) order by title', admin ? 1 : 0, uid, uid);
+  const classes = all(
+    'select c.*, u.full_name teacher_name, u.avatar_url teacher_avatar, u.headline teacher_headline, u.bio teacher_bio, u.linkedin_url teacher_linkedin from classes c join users u on u.id = c.teacher_id where c.status = \'open\' or c.teacher_id = ? or ? or exists (select 1 from orders o where o.class_id = c.id and o.buyer_id = ?) order by c.starts_at',
+    uid, admin ? 1 : 0, uid,
+  ).map(c => {
+    const paidByMe = uid && get('select 1 ok from orders where class_id = ? and buyer_id = ? and status = \'paid\'', c.id, uid);
+    // Tautan ruang online hanya untuk pengajar, admin, dan peserta yang sudah lunas.
+    const canJoin = admin || c.teacher_id === uid || paidByMe;
+    return { ...c, meeting_url: canJoin ? c.meeting_url : null, paid: paidCount(c.id) };
+  });
+  const orders = user ? all(
+    'select o.*, u.full_name buyer_name, u.avatar_url buyer_avatar from orders o join users u on u.id = o.buyer_id join classes c on c.id = o.class_id where o.buyer_id = ? or c.teacher_id = ? or ? order by o.created_at desc',
+    uid, uid, admin ? 1 : 0,
+  ) : [];
+  const events = admin
+    ? all('select id, email, item_titles, grand_total, ref_id, created_at from payment_events where matched_order_id is null and resolved_at is null order by created_at desc')
+        .map(e => ({ ...e, item_titles: JSON.parse(e.item_titles) }))
+    : [];
+  return { user: user ?? null, trainings, classes, orders, events, local: true };
+}
+
+// Sama dengan apply_lynk_payment di migrasi Supabase.
+function applyLynkPayment(eventId, email, title, refId) {
+  const order = get(
+    'select o.id from orders o join classes c on c.id = o.class_id join trainings t on t.id = c.training_id where o.status = \'pending\' and c.status = \'open\' and julianday(c.starts_at) + t.duration_minutes / 1440.0 > julianday(\'now\') and lower(o.buyer_email) = lower(trim(?)) and lower(trim(t.lynk_title)) = lower(trim(?)) order by o.created_at desc limit 1',
+    email, title,
+  );
+  if (!order) return null;
+  run('update orders set status = \'paid\', paid_at = ?, lynk_ref_id = ? where id = ?', now(), refId, order.id);
+  run('update payment_events set matched_order_id = ? where id = ?', order.id, eventId);
+  return order.id;
+}
+
+const lynkSignature = (grandTotal, refId, messageId) =>
+  createHash('sha256').update(String(grandTotal ?? '') + refId + messageId + MERCHANT_KEY).digest('hex');
+
+// Sama dengan supabase/functions/lynk-webhook.
+function lynkWebhook(body, signature) {
+  const data = body?.data ?? {};
+  const message = data.message_data ?? {};
+  const refId = String(message.refId ?? '');
+  const messageId = String(data.message_id ?? '');
+  const grandTotal = message.totals?.grandTotal;
+  const expected = Buffer.from(lynkSignature(grandTotal, refId, messageId));
+  const received = Buffer.from(String(signature ?? '').toLowerCase());
+  if (!messageId || expected.length !== received.length || !timingSafeEqual(expected, received)) fail(401, 'invalid signature');
+  if (body.event !== 'payment.received' || data.message_action !== 'SUCCESS') return { ignored: true };
+  if (get('select 1 ok from payment_events where message_id = ?', messageId)) return { duplicate: true };
+  const email = String(message.customer?.email ?? '').trim();
+  const titles = (message.items ?? []).map(item => String(item?.title ?? '')).filter(Boolean);
+  const eventId = randomUUID();
+  run('insert into payment_events (id, message_id, ref_id, email, item_titles, grand_total, payload, created_at) values (?,?,?,?,?,?,?,?)',
+    eventId, messageId, refId, email, JSON.stringify(titles), Number.isFinite(Number(grandTotal)) ? Math.round(Number(grandTotal)) : null, JSON.stringify(body), now());
+  return { matched: titles.map(title => applyLynkPayment(eventId, email, title, refId)).filter(Boolean) };
+}
+
+function route(method, path, body, user, headers) {
+  const needUser = () => user ?? fail(401, 'Silakan masuk dulu.');
+  const needAdmin = () => needUser().is_admin ? user : fail(403, 'Hanya admin yang boleh melakukan ini.');
+  const [, resource, id, action] = path.split('/');
+
+  if (method === 'GET' && path === '/state') return state(user);
+
+  // Pengganti sementara Google login: siapa pun bisa masuk dengan email apa saja. Hanya untuk lokal.
+  if (method === 'POST' && path === '/auth/dev-login') {
+    const email = text(body.email, 'Email', 200).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail(400, 'Email tidak valid.');
+    let found = get('select * from users where email = ?', email);
+    if (!found) {
+      // Tanpa ADMIN_EMAILS, pengguna pertama menjadi admin (selama belum ada admin, misalnya setelah npm run seed).
+      const first = get('select count(*) n from users where is_admin = 1').n === 0;
+      const isAdmin = ADMIN_EMAILS.length ? ADMIN_EMAILS.includes(email) : first;
+      found = { id: randomUUID(), email, full_name: text(body.name, 'Nama', 100) || email.split('@')[0], is_admin: isAdmin ? 1 : 0 };
+      run('insert into users (id, email, full_name, is_admin, created_at) values (?,?,?,?,?)', found.id, found.email, found.full_name, found.is_admin, now());
+    }
+    const token = randomUUID();
+    run('insert into sessions (token, user_id) values (?,?)', token, found.id);
+    return { token };
+  }
+  if (method === 'POST' && path === '/auth/logout') {
+    run('delete from sessions where token = ?', headers.token ?? '');
+    return { ok: true };
+  }
+
+  if (method === 'PATCH' && path === '/me') {
+    needUser();
+    const name = text(body.full_name, 'Nama', 100);
+    if (!name) fail(400, 'Nama wajib diisi.');
+    run('update users set full_name = ?, headline = ?, bio = ?, linkedin_url = ? where id = ?',
+      name, text(body.headline, 'Peran', 120) || null, text(body.bio, 'Bio', 1200) || null, httpsUrl(body.linkedin_url, 'Tautan LinkedIn', false), user.id);
+    return { ok: true };
+  }
+
+  if (resource === 'trainings' && method === 'POST' && !id) {
+    needAdmin();
+    const t = trainingInput(body);
+    uniqueLynkTitle(t.lynk_title);
+    run('insert into trainings (id, title, description, duration_minutes, price_idr, lynk_url, lynk_title, banner_url, is_published, created_at) values (?,?,?,?,?,?,?,?,?,?)',
+      randomUUID(), t.title, t.description, t.duration_minutes, t.price_idr, t.lynk_url, t.lynk_title, t.banner_url, t.is_published, now());
+    return { ok: true };
+  }
+  if (resource === 'trainings' && method === 'PATCH' && id) {
+    needAdmin();
+    const old = get('select * from trainings where id = ?', id) ?? fail(404, 'Training tidak ditemukan.');
+    const t = trainingInput({ ...old, ...body });
+    uniqueLynkTitle(t.lynk_title, id);
+    run('update trainings set title = ?, description = ?, duration_minutes = ?, price_idr = ?, lynk_url = ?, lynk_title = ?, banner_url = ?, is_published = ? where id = ?',
+      t.title, t.description, t.duration_minutes, t.price_idr, t.lynk_url, t.lynk_title, t.banner_url, t.is_published, id);
+    return { ok: true };
+  }
+
+  if (resource === 'classes' && method === 'POST' && !id) {
+    needUser();
+    const training = get('select * from trainings where id = ? and is_published = 1', String(body.training_id ?? '')) ?? fail(400, 'Pilih training yang tersedia.');
+    const startsAt = new Date(String(body.starts_at ?? ''));
+    if (Number.isNaN(startsAt.getTime()) || startsAt <= new Date()) fail(400, 'Waktu mulai harus di masa depan.');
+    // Kelas baru selalu menunggu persetujuan admin.
+    run('insert into classes (id, training_id, teacher_id, starts_at, capacity, meeting_url, status, created_at) values (?,?,?,?,?,?,?,?)',
+      randomUUID(), training.id, user.id, startsAt.toISOString(), positive(body.capacity ?? 20, 'Kuota'), httpsUrl(body.meeting_url, 'Tautan ruang online', true), 'pending', now());
+    return { ok: true };
+  }
+  if (resource === 'classes' && method === 'PATCH' && id) {
+    needUser();
+    const found = get('select * from classes where id = ?', id) ?? fail(404, 'Kelas tidak ditemukan.');
+    const status = String(body.status ?? '');
+    if (!['pending', 'open', 'cancelled'].includes(status)) fail(400, 'Status tidak dikenal.');
+    // Pengajar hanya boleh membatalkan kelasnya; membuka kelas adalah wewenang admin.
+    if (!user.is_admin && !(found.teacher_id === user.id && status === 'cancelled')) fail(403, 'Tidak diizinkan.');
+    if (status === 'open' && new Date(found.starts_at) <= new Date()) fail(400, 'Waktu mulai kelas ini sudah lewat.');
+    run('update classes set status = ? where id = ?', status, id);
+    return { ok: true };
+  }
+
+  if (resource === 'orders' && method === 'POST' && !id) {
+    needUser();
+    const found = get('select c.*, t.price_idr, t.is_published from classes c join trainings t on t.id = c.training_id where c.id = ?', String(body.class_id ?? ''));
+    if (!found || found.status !== 'open' || !found.is_published || new Date(found.starts_at) <= new Date()) fail(400, 'Kelas ini tidak dibuka untuk pendaftaran.');
+    if (found.teacher_id === user.id) fail(400, 'Kamu pengajar kelas ini.');
+    if (get('select 1 ok from orders where class_id = ? and buyer_id = ?', found.id, user.id)) return { ok: true };
+    if (paidCount(found.id) >= found.capacity) fail(409, 'Kelas sudah penuh.');
+    // Harga dan email tidak diambil dari kiriman pembeli.
+    run('insert into orders (id, class_id, buyer_id, buyer_email, amount_idr, created_at) values (?,?,?,?,?,?)', randomUUID(), found.id, user.id, user.email, found.price_idr, now());
+    return { ok: true };
+  }
+  if (resource === 'orders' && id) {
+    needUser();
+    const order = get('select * from orders where id = ?', id) ?? fail(404, 'Pesanan tidak ditemukan.');
+    if (method === 'DELETE') {
+      if (order.buyer_id !== user.id || order.status !== 'pending') fail(403, 'Hanya pesanan sendiri yang belum dibayar yang bisa dibatalkan.');
+      run('delete from orders where id = ?', id);
+      return { ok: true };
+    }
+    if (method === 'POST' && action === 'paid') {
+      needAdmin();
+      run('update orders set status = \'paid\', paid_at = ? where id = ?', now(), id);
+      return { ok: true };
+    }
+    // Simulasi pembayaran Lynk.id: mengirim webhook bertanda tangan ke penangan yang sama dengan produksi.
+    if (method === 'POST' && action === 'simulate-payment') {
+      if (order.buyer_id !== user.id && !user.is_admin) fail(403, 'Tidak diizinkan.');
+      const training = get('select t.* from trainings t join classes c on c.training_id = t.id where c.id = ?', order.class_id);
+      const refId = randomUUID().replaceAll('-', '');
+      const messageId = 'LOCAL_' + Date.now() + '_' + refId.slice(0, 6);
+      const payload = { event: 'payment.received', data: { message_action: 'SUCCESS', message_code: '0', message_id: messageId, message_data: {
+        createdAt: now(), customer: { email: body.email || order.buyer_email, name: user.full_name, phone: '' },
+        items: [{ title: training.lynk_title ?? '', price: order.amount_idr, qty: 1 }], refId,
+        totals: { grandTotal: order.amount_idr, totalPrice: order.amount_idr, totalItem: 1 },
+      } } };
+      return lynkWebhook(payload, lynkSignature(order.amount_idr, refId, messageId));
+    }
+  }
+
+  if (resource === 'events' && id && method === 'POST' && action === 'resolve') {
+    needAdmin();
+    run('update payment_events set resolved_at = ? where id = ?', now(), id);
+    return { ok: true };
+  }
+
+  if (method === 'POST' && path === '/lynk-webhook') return lynkWebhook(body, headers.signature);
+  fail(404, 'Tidak ditemukan.');
+}
+
+createServer(async (req, res) => {
+  const origin = req.headers.origin;
+  const send = (status, body) => {
+    res.writeHead(status, {
+      'content-type': 'application/json',
+      ...(origin && ORIGINS.includes(origin) ? { 'access-control-allow-origin': origin, vary: 'origin' } : {}),
+      'access-control-allow-headers': 'authorization, content-type',
+      'access-control-allow-methods': 'GET, POST, PATCH, DELETE',
+    });
+    res.end(JSON.stringify(body));
+  };
+  if (req.method === 'OPTIONS') return send(204, {});
+  try {
+    let raw = '';
+    for await (const chunk of req) { raw += chunk; if (raw.length > 100_000) fail(413, 'Kiriman terlalu besar.'); }
+    let body = {};
+    if (raw) { try { body = JSON.parse(raw); } catch { fail(400, 'JSON tidak valid.'); } }
+    const token = (req.headers.authorization ?? '').replace(/^Bearer /, '');
+    const user = token ? get('select u.id, u.email, u.full_name, u.is_admin, u.avatar_url, u.headline, u.bio, u.linkedin_url from users u join sessions s on s.user_id = u.id where s.token = ?', token) : undefined;
+    const path = new URL(req.url, 'http://localhost').pathname.replace(/\/$/, '') || '/';
+    send(200, route(req.method, path, body ?? {}, user, { token, signature: req.headers['x-lynk-signature'] }));
+  } catch (error) {
+    if (error instanceof HttpError) return send(error.status, { error: error.message });
+    console.error(error);
+    send(500, { error: 'Terjadi kesalahan di server.' });
+  }
+// Hanya bisa diakses dari komputer ini: login lokal tidak memeriksa kata sandi.
+}).listen(PORT, '127.0.0.1', () => console.log('Backend lokal Padepokan Agile: http://localhost:' + PORT));

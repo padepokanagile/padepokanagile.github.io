@@ -1,0 +1,40 @@
+# padepokanagile.id
+
+Situs Padepokan Agile (Astro) dan aplikasi training di `/kelas/`.
+
+## Menjalankan di lokal
+
+```sh
+npm ci
+npm run api   # backend lokal di http://localhost:8787 (Node + SQLite, data di server/data.db)
+npm run dev   # situs di http://localhost:4321, buka /kelas/
+```
+
+Butuh Node 24 atau lebih baru (backend memakai `node:sqlite`).
+
+## Fitur training
+
+1. **Masuk.** Backend lokal belum tersambung ke Google: masuk dengan email apa saja. Pengguna pertama menjadi admin, atau atur `ADMIN_EMAILS=a@x.id,b@y.id` saat menjalankan `npm run api`.
+2. **Admin membuat training** (judul, durasi, harga, tautan dan judul produk Lynk.id).
+3. **Pengguna membuka kelas** untuk sebuah training (jadwal, kuota, tautan ruang online). Kelas tampil setelah disetujui admin.
+4. **Pengguna membeli.** Pesanan dibuat, pembeli membayar di Lynk.id, lalu webhook Lynk.id melunasi pesanan. Tautan ruang online baru terlihat setelah lunas.
+
+### Pembayaran Lynk.id
+
+Lynk.id tidak punya API untuk membuat produk, jadi produk dibuat manual di dasbor Lynk.id, satu produk per training. Webhook `payment.received` dicocokkan dengan pesanan lewat **judul produk** dan **email pembeli**. Pembayaran yang tidak cocok muncul di tab Admin dan bisa dilunasi manual.
+
+Di lokal, tombol "Simulasikan pembayaran" mengirim webhook bertanda tangan ke `POST /lynk-webhook`, jalur yang sama dengan webhook asli. Kunci tanda tangan: `LYNK_MERCHANT_KEY` (bawaan `kunci-lokal`).
+
+## Supabase
+
+Situs yang terbit memakai proyek Supabase `padepokan-agile`. Di lokal, isi `.env` (lihat `.env.example`) untuk memakai proyek yang sama, atau kosongkan untuk memakai backend lokal.
+
+- `supabase/migrations/`: skema dan aturan akses (RLS). Semuanya sudah dijalankan di proyek itu.
+- `supabase/functions/lynk-webhook/`: penerima webhook Lynk.id. Butuh secret `LYNK_MERCHANT_KEY`.
+- `src/training/supabase.ts`: panggilan Supabase dari halaman kelas, termasuk Google login.
+
+Menjadikan seseorang admin (setelah ia masuk sekali), lewat SQL editor:
+
+```sql
+update profiles set is_admin = true where id = (select id from auth.users where email = '...');
+```
