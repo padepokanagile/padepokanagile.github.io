@@ -21,7 +21,9 @@ Butuh Node 24 atau lebih baru (backend memakai `node:sqlite`).
 
 ### Pembayaran Lynk.id
 
-Lynk.id tidak punya API untuk membuat produk, jadi produk dibuat manual di dasbor Lynk.id, satu produk per training. Webhook `payment.received` dicocokkan dengan pesanan lewat **judul produk** dan **email pembeli**. Pembayaran yang tidak cocok muncul di tab Admin dan bisa dilunasi manual.
+Lynk.id tidak punya API untuk membuat produk, jadi produk dibuat manual di dasbor Lynk.id, satu produk per training. Isi training dengan tautan **checkout** produknya. Tombol bayar menambahkan `utm_source=padepokanagile&utm_content=<id pesanan>`, dan webhook `payment.received` mengembalikannya di `items[].utm_params` ([dokumentasi](https://api.lynk.id/docs)). Harga produk harus minimal sama dengan nilai pesanan. Pembayaran tanpa id pesanan dicocokkan lewat **judul produk** dan **email pembeli**. Yang tidak cocok muncul di tab Admin dan bisa dilunasi manual.
+
+Webhook memeriksa `X-Lynk-Signature-V2` (HMAC atas timestamp dan body mentah) dan menolak kiriman yang lebih tua dari 5 menit.
 
 Di lokal, tombol "Simulasikan pembayaran" mengirim webhook bertanda tangan ke `POST /lynk-webhook`, jalur yang sama dengan webhook asli. Kunci tanda tangan: `LYNK_MERCHANT_KEY` (bawaan `kunci-lokal`).
 

@@ -2,7 +2,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Class, State } from './types';
 
-const db = createClient(import.meta.env.PUBLIC_SUPABASE_URL ?? 'http://localhost', import.meta.env.PUBLIC_SUPABASE_KEY ?? '-', { auth: { flowType: 'pkce' } });
+const db = createClient(import.meta.env.PUBLIC_SUPABASE_URL || 'http://localhost', import.meta.env.PUBLIC_SUPABASE_KEY || '-', { auth: { flowType: 'pkce' } });
 
 interface Failure { code?: string; message: string }
 function explain(error: Failure) {

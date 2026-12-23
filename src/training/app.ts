@@ -58,11 +58,20 @@ const openClasses = () => state!.classes.filter(c => c.status === 'open' && upco
 // Selesai dihitung dari waktu mulai ditambah durasi, supaya tautan ruang tetap ada selama kelas berlangsung.
 const finished = (c: Class) => new Date(c.starts_at).getTime() + (training(c.training_id)?.duration_minutes ?? 90) * 60000 < Date.now();
 
+// Id pesanan ikut di tautan checkout. Lynk.id mengembalikannya di webhook, jadi pembayaran langsung dikenali.
+function checkoutLink(order: Order, t: Training) {
+  if (!/^https:\/\//i.test(t.lynk_url ?? '')) return '#';
+  const url = new URL(t.lynk_url!);
+  url.searchParams.set('utm_source', 'padepokanagile');
+  url.searchParams.set('utm_content', order.id);
+  return esc(url.href);
+}
+
 function payBox(order: Order, t: Training) {
   return `<div class="pay">
-    <p>Bayar <b>${rupiah(order.amount_idr)}</b> lewat Lynk.id memakai email <b>${esc(order.buyer_email)}</b>. Email itu yang kami pakai untuk mencocokkan pembayaranmu, jadi jangan diganti saat checkout.</p>
+    <p>Bayar <b>${rupiah(order.amount_idr)}</b> lewat tombol di bawah. Tombol itu membawa kode pesananmu, jadi pembayaranmu langsung kami kenali. Sebaiknya tetap pakai email <b>${esc(order.buyer_email)}</b> saat checkout.</p>
     <div class="row">
-      ${t.lynk_url ? `<a class="btn gold" href="${link(t.lynk_url)}" target="_blank" rel="noopener">Bayar di Lynk.id</a>` : '<span class="muted">Tautan Lynk.id belum diisi admin.</span>'}
+      ${t.lynk_url ? `<a class="btn gold" href="${checkoutLink(order, t)}" target="_blank" rel="noopener">Bayar di Lynk.id</a>` : '<span class="muted">Tautan Lynk.id belum diisi admin.</span>'}
       ${state!.local ? `<button class="btn ghost" data-do="simulate" data-id="${order.id}">Simulasikan pembayaran (lokal)</button>` : ''}
       <button class="btn ghost" data-do="refresh" data-id="${order.id}">Cek status</button>
       <button class="btn ghost" data-do="cancel-order" data-id="${order.id}">Batalkan</button>
@@ -273,7 +282,7 @@ function viewAdmin() {
       <td><button class="btn ghost" data-do="mark-paid" data-id="${o.id}">Tandai lunas</button></td>
     </tr>`).join('')}</table>` : '<p class="empty">Tidak ada.</p>'}
     <h2>Pembayaran Lynk.id yang belum cocok</h2>
-    <p class="muted">Pembayaran masuk tetapi tidak ada pesanan dengan email dan judul produk yang sama. Cari pesanannya di atas dan tandai lunas, lalu klik Sudah ditangani di sini.</p>
+    <p class="muted">Pembayaran sudah masuk, tetapi kami tidak menemukan pesanan yang cocok. Misalnya, pembeli membayar langsung dari halaman Lynk.id dengan email lain, harga produk di Lynk.id lebih rendah dari harga training, atau kelasnya sudah dibatalkan. Cari pesanannya di atas dan tandai lunas, lalu klik Sudah ditangani di sini.</p>
     ${state!.events.length ? `<table>${state!.events.map(e => `<tr>
       <td><b>${esc(e.email)}</b><br><span class="muted">${esc(e.item_titles.join(', '))} · ${e.grand_total == null ? '' : rupiah(e.grand_total)} · ref ${esc(e.ref_id)}</span></td>
       <td class="muted">${when(e.created_at)}</td>
@@ -287,9 +296,9 @@ function viewAdmin() {
       <p class="muted">Gambar mendatar, rasio 5:2 (misalnya 1200 × 480). Kalau dikosongkan, training memakai corak berwarna sebagai gantinya.</p>
       <label>Durasi (menit)<input type="number" name="duration_minutes" min="1" required value="${t?.duration_minutes ?? 90}"></label>
       <label>Harga (Rp)<input type="number" name="price_idr" min="1" required value="${t?.price_idr ?? 75000}"></label>
-      <label>Tautan produk Lynk.id<input type="url" name="lynk_url" placeholder="https://lynk.id/..." value="${esc(t?.lynk_url)}"></label>
+      <label>Tautan checkout Lynk.id<input type="url" name="lynk_url" placeholder="https://lynk.id/.../checkout" value="${esc(t?.lynk_url)}"></label>
       <label>Judul produk di Lynk.id<input name="lynk_title" maxlength="200" value="${esc(t?.lynk_title)}"></label>
-      <p class="muted">Judul harus sama persis dengan judul produk di Lynk.id. Pembayaran dicocokkan lewat judul ini dan email pembeli.</p>
+      <p class="muted">Pakai tautan halaman checkout produknya, karena kode pesanan dititipkan di sana. Harga di Lynk.id jangan lebih rendah dari harga di sini. Judul produk harus sama persis: judul dan email pembeli jadi cadangan kalau pembayaran datang tanpa kode pesanan.</p>
       <label class="check"><input type="checkbox" name="is_published" ${t?.is_published ? 'checked' : ''}> Tampilkan ke publik</label>
       <div class="row"><button class="btn gold">${t ? 'Simpan perubahan' : 'Buat training'}</button>${t ? '<button type="button" class="btn ghost" data-do="edit" data-id="">Batal</button>' : ''}</div>
     </form>
@@ -410,7 +419,7 @@ document.addEventListener('click', event => {
     case 'cancel-order': act(() => backend.cancelOrder(id), 'Pesanan dibatalkan.'); break;
     case 'simulate': act(async () => {
       const result = await backend.simulatePayment(id);
-      return result.matched?.length ? { text: 'Pembayaran simulasi diterima. Kamu sudah terdaftar.' } : { text: 'Pembayaran simulasi masuk, tetapi tidak cocok dengan pesanan. Periksa judul produk Lynk.id di training ini.', bad: true };
+      return result.matched?.length ? { text: 'Pembayaran simulasi diterima. Kamu sudah terdaftar.' } : { text: 'Pembayaran simulasi masuk, tetapi tidak cocok dengan pesanan. Periksa apakah kelasnya masih dibuka.', bad: true };
     }); break;
     case 'cancel-class': if (confirm('Batalkan kelas ini?')) act(() => backend.setClassStatus(id, 'cancelled'), 'Kelas dibatalkan.'); break;
     case 'approve': act(() => backend.setClassStatus(id, 'open'), 'Kelas dibuka.'); break;

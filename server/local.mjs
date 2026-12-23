@@ -3,7 +3,7 @@
 // Aturan aksesnya sama dengan supabase/migrations, supaya nanti mudah dipindah ke Supabase.
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const PORT = Number(process.env.PORT || 8787);
@@ -110,38 +110,47 @@ function state(user) {
 }
 
 // Sama dengan apply_lynk_payment di migrasi Supabase.
-function applyLynkPayment(eventId, email, title, refId) {
-  const order = get(
-    'select o.id from orders o join classes c on c.id = o.class_id join trainings t on t.id = c.training_id where o.status = \'pending\' and c.status = \'open\' and julianday(c.starts_at) + t.duration_minutes / 1440.0 > julianday(\'now\') and lower(o.buyer_email) = lower(trim(?)) and lower(trim(t.lynk_title)) = lower(trim(?)) order by o.created_at desc limit 1',
-    email, title,
-  );
+function applyLynkPayment(eventId, orderId, email, title, price, refId) {
+  const base = 'select o.id from orders o join classes c on c.id = o.class_id join trainings t on t.id = c.training_id where o.status = \'pending\' and c.status = \'open\' and julianday(c.starts_at) + t.duration_minutes / 1440.0 > julianday(\'now\')';
+  // Dengan id pesanan: harga produk harus cukup, dan jangan menebak lewat email kalau tidak cocok.
+  const order = orderId !== null
+    ? get(base + ' and o.id = lower(trim(?)) and ? >= o.amount_idr', orderId, price)
+    : get(base + ' and lower(o.buyer_email) = lower(trim(?)) and lower(trim(t.lynk_title)) = lower(trim(?)) order by o.created_at desc limit 1', email, title);
   if (!order) return null;
   run('update orders set status = \'paid\', paid_at = ?, lynk_ref_id = ? where id = ?', now(), refId, order.id);
   run('update payment_events set matched_order_id = ? where id = ?', order.id, eventId);
   return order.id;
 }
 
-const lynkSignature = (grandTotal, refId, messageId) =>
-  createHash('sha256').update(String(grandTotal ?? '') + refId + messageId + MERCHANT_KEY).digest('hex');
+const lynkSignature = (timestamp, raw) => createHmac('sha256', MERCHANT_KEY).update(timestamp + '\n' + raw).digest('hex');
 
 // Sama dengan supabase/functions/lynk-webhook.
-function lynkWebhook(body, signature) {
+function lynkWebhook(raw, timestamp = '', signature = '') {
+  const expected = Buffer.from(lynkSignature(timestamp, raw));
+  const received = Buffer.from(signature.toLowerCase());
+  const fresh = /^\d+$/.test(timestamp) && Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300;
+  if (!fresh || expected.length !== received.length || !timingSafeEqual(expected, received)) fail(401, 'invalid signature');
+  const body = JSON.parse(raw);
   const data = body?.data ?? {};
+  if (data.message_title === 'TEST Webhook POST') return { test: true };
+  if (body.event !== 'payment.received' || data.message_action !== 'SUCCESS') return { ignored: true };
   const message = data.message_data ?? {};
   const refId = String(message.refId ?? '');
   const messageId = String(data.message_id ?? '');
   const grandTotal = message.totals?.grandTotal;
-  const expected = Buffer.from(lynkSignature(grandTotal, refId, messageId));
-  const received = Buffer.from(String(signature ?? '').toLowerCase());
-  if (!messageId || expected.length !== received.length || !timingSafeEqual(expected, received)) fail(401, 'invalid signature');
-  if (body.event !== 'payment.received' || data.message_action !== 'SUCCESS') return { ignored: true };
-  if (get('select 1 ok from payment_events where message_id = ?', messageId)) return { duplicate: true };
+  if (!refId || !messageId) fail(400, 'refId atau message_id kosong');
+  if (get('select 1 ok from payment_events where message_id = ? or ref_id = ?', messageId, refId)) return { duplicate: true };
   const email = String(message.customer?.email ?? '').trim();
-  const titles = (message.items ?? []).map(item => String(item?.title ?? '')).filter(Boolean);
+  const items = message.items ?? [];
+  const titles = items.map(item => String(item?.title ?? '')).filter(Boolean);
   const eventId = randomUUID();
   run('insert into payment_events (id, message_id, ref_id, email, item_titles, grand_total, payload, created_at) values (?,?,?,?,?,?,?,?)',
     eventId, messageId, refId, email, JSON.stringify(titles), Number.isFinite(Number(grandTotal)) ? Math.round(Number(grandTotal)) : null, JSON.stringify(body), now());
-  return { matched: titles.map(title => applyLynkPayment(eventId, email, title, refId)).filter(Boolean) };
+  return { matched: items.map(item => {
+    const utm = item?.utm_params ?? {};
+    const orderId = utm.utm_source === 'padepokanagile' ? String(utm.utm_content ?? '') : null;
+    return applyLynkPayment(eventId, orderId, email, String(item?.title ?? ''), Math.round(Number(item?.price) || 0), refId);
+  }).filter(Boolean) };
 }
 
 function route(method, path, body, user, headers) {
@@ -253,10 +262,12 @@ function route(method, path, body, user, headers) {
       const messageId = 'LOCAL_' + Date.now() + '_' + refId.slice(0, 6);
       const payload = { event: 'payment.received', data: { message_action: 'SUCCESS', message_code: '0', message_id: messageId, message_data: {
         createdAt: now(), customer: { email: body.email || order.buyer_email, name: user.full_name, phone: '' },
-        items: [{ title: training.lynk_title ?? '', price: order.amount_idr, qty: 1 }], refId,
+        items: [{ title: training.lynk_title ?? '', price: order.amount_idr, qty: 1, utm_params: { utm_source: 'padepokanagile', utm_content: order.id } }], refId,
         totals: { grandTotal: order.amount_idr, totalPrice: order.amount_idr, totalItem: 1 },
       } } };
-      return lynkWebhook(payload, lynkSignature(order.amount_idr, refId, messageId));
+      const raw = JSON.stringify(payload);
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      return lynkWebhook(raw, timestamp, lynkSignature(timestamp, raw));
     }
   }
 
@@ -266,7 +277,7 @@ function route(method, path, body, user, headers) {
     return { ok: true };
   }
 
-  if (method === 'POST' && path === '/lynk-webhook') return lynkWebhook(body, headers.signature);
+  if (method === 'POST' && path === '/lynk-webhook') return lynkWebhook(headers.raw, headers.timestamp, headers.signature);
   fail(404, 'Tidak ditemukan.');
 }
 
@@ -290,7 +301,7 @@ createServer(async (req, res) => {
     const token = (req.headers.authorization ?? '').replace(/^Bearer /, '');
     const user = token ? get('select u.id, u.email, u.full_name, u.is_admin, u.avatar_url, u.headline, u.bio, u.linkedin_url from users u join sessions s on s.user_id = u.id where s.token = ?', token) : undefined;
     const path = new URL(req.url, 'http://localhost').pathname.replace(/\/$/, '') || '/';
-    send(200, route(req.method, path, body ?? {}, user, { token, signature: req.headers['x-lynk-signature'] }));
+    send(200, route(req.method, path, body ?? {}, user, { token, raw, timestamp: req.headers['x-lynk-timestamp'], signature: req.headers['x-lynk-signature-v2'] }));
   } catch (error) {
     if (error instanceof HttpError) return send(error.status, { error: error.message });
     console.error(error);
