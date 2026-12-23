@@ -25,11 +25,18 @@
   <path fill="#9b7992" d="M0 530V310h204v85h63v-72h60v105h65v-44h24v-17h52v90h61v-30h45v34h87v-52h59v-46h63v67h68V305h53v-55h99v100h189v230H0Z"/>
   <path fill="#526395" d="M0 569V210l119 19v196h31V300h92v165h100V330l78-35v192h90v22h165v-39h100V290l78 21v139h35v-85h195v-74h109v298Z"/>
   <path fill="url(#glass)" d="M0 226h109v190H0zm352 114 60-27v160h-60zm430-38 64 16v135h-64z"/>
-  <g fill="#fff2ce">
-    <path d="m565 489 11-290h22l11 290zM558 193l-10-14h78l-10 14zM489 468q98 15 196 0l-29 33H518zm35 37h126v41H524z"/>
-    <path fill="#be8791" d="m588 200 10-1 11 275h-21zm0 283 97-15-29 33h-68zm0 22h62v35h-62z"/>
-    <path fill="#ffca64" d="M585 175c-36-11 2-41 0-67 30 31 26 59 0 67"/>
-    <path fill="#fff4af" d="M584 175q-14-11 9-38 6 29-9 38"/>
+  <g id="monas">
+    <path fill="#fff2ce" d="M546 518h42v22h-42z"/><path fill="#be8791" d="M588 518h42v22h-42z"/>
+    <path fill="#7d5670" d="M560 524h12v16h-12zm22 0h12v16h-12zm22 0h12v16h-12z"/>
+    <path fill="#f3dcb8" d="M496 488h92v32h-46q-10-22-46-32"/><path fill="#a8747f" d="M588 488h92q-36 10-46 32h-46z"/>
+    <path fill="#fff8e0" d="M488 478h100v11H488z"/><path fill="#cf9a9f" d="M588 478h100v11H588z"/>
+    <path fill="#fff2ce" d="M579 202h9v276h-44q22-14 27-88z"/><path fill="#be8791" d="M588 202h9l8 188q5 74 27 88h-44z"/>
+    <path fill="#f3dcb8" d="M566 188h22v15h-10z"/><path fill="#a8747f" d="M588 188h22l-12 15h-10z"/>
+    <path fill="#fff8e0" d="M561 176h27v12h-24z"/><path fill="#cf9a9f" d="M588 176h27l-3 12h-24z"/>
+    <path fill="#c98a1f" d="M578 170h20v6h-20z"/>
+    <path fill="#f6b93b" d="M581 172c-14-5-18-19-11-31 5-9 14-13 15-29 10 7 10 15 9 21 4-2 5-5 5-9 9 11 14 24 9 35-3 7-8 11-13 13z"/>
+    <path fill="#d9962a" d="M595 172c9-10 8-22-1-39 4-2 5-5 5-9 9 11 14 24 9 35-3 7-8 11-13 13"/>
+    <path fill="#ffe08a" d="M580 168c-8-7-8-16-2-24 4-6 8-10 9-17 4 12-1 18-4 25-2 6-3 10-3 16"/>
   </g>
   <path fill="#283d6c" d="M0 620V345h85v103h58V238h22v-39h42v39h27v296h38V393h97v172h109v-30h222v-20h67v-88h117V180l109-57v387h46V284h43v-31h76v31h34v360Z"/>
   <path fill="url(#lights)" d="M0 350h75v175H0zm150-100h79v275h-79zm127 151h86v155h-86zm499 39h99v100h-99zm119-250 90-48v371h-90zm153 104h144v243h-144z"/>
