@@ -3,6 +3,24 @@
 // Secret yang dibutuhkan: LYNK_MERCHANT_KEY (dari dasbor Lynk.id setelah URL webhook disimpan).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
+// Akun Lynk.id hanya punya satu URL webhook dan akun ini dipakai bersama papan.web.app.
+// Kiriman yang bukan dari tombol bayar halaman kelas diteruskan apa adanya ke webhook Papan,
+// yang memeriksa tanda tangannya sendiri.
+const PAPAN_WEBHOOK = 'https://xfsuunfzjxxfswjpulxc.supabase.co/functions/v1/lynk-webhook';
+
+async function forwardToPapan(raw: string, headers: Headers) {
+  const copy: Record<string, string> = { 'content-type': 'application/json' };
+  for (const [name, value] of headers) if (name.startsWith('x-lynk-')) copy[name] = value;
+  try {
+    const response = await fetch(PAPAN_WEBHOOK, { method: 'POST', headers: copy, body: raw, signal: AbortSignal.timeout(15_000) });
+    if (!response.ok) console.error('Papan menjawab ' + response.status);
+    return response.ok;
+  } catch (error) {
+    console.error(error);
+    return false;
+  }
+}
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -38,18 +56,31 @@ Deno.serve(async req => {
   const data = body?.data ?? {};
   // Contoh dari tombol Test URL di dasbor Lynk.id, bukan pembayaran.
   if (data.message_title === 'TEST Webhook POST') return json({ test: true });
-  if (body.event !== 'payment.received' || data.message_action !== 'SUCCESS') return json({ ignored: true });
 
   const message = data.message_data ?? {};
+  const items: any[] = message.items ?? [];
+  const isOurs = (item: any) => item?.utm_params?.utm_source === 'padepokanagile';
+  const tagged = items.some(isOurs);
+  // Kalau penerusan gagal, jawab 502 supaya tercatat gagal di Lynk.id dan bisa dikirim ulang dari sana.
+  const status = tagged || await forwardToPapan(raw, req.headers) ? 200 : 502;
+  if (body.event !== 'payment.received' || data.message_action !== 'SUCCESS') return json({ ignored: true }, status);
+
   const refId = String(message.refId ?? '');
   const messageId = String(data.message_id ?? '');
   const grandTotal = message.totals?.grandTotal;
   if (!refId || !messageId) return json({ error: 'refId atau message_id kosong' }, 400);
 
   const email = String(message.customer?.email ?? '').trim();
-  const items: any[] = message.items ?? [];
   const titles = items.map(item => String(item?.title ?? '')).filter(Boolean);
   const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+  // Tanpa id pesanan, hanya simpan pembayaran untuk produk yang memang dipakai training di sini.
+  if (!tagged) {
+    const { data: trainings, error: readError } = await supabase.from('trainings').select('lynk_title').not('lynk_title', 'is', null);
+    if (readError) { console.error(readError); return json({ error: 'gagal membaca training' }, 500); }
+    const known = new Set(trainings.map((t: any) => t.lynk_title.trim().toLowerCase()));
+    if (!titles.some(title => known.has(title.trim().toLowerCase()))) return json({ ignored: true }, status);
+  }
 
   const { data: event, error } = await supabase.from('payment_events').insert({
     message_id: messageId, ref_id: refId, email, item_titles: titles,
@@ -57,7 +88,7 @@ Deno.serve(async req => {
   }).select('id').single();
   if (error) {
     // Pembayaran yang sama bisa dikirim ulang (message_id atau ref_id sudah ada).
-    if (error.code === '23505') return json({ duplicate: true });
+    if (error.code === '23505') return json({ duplicate: true }, status);
     console.error(error);
     return json({ error: 'gagal menyimpan' }, 500);
   }
@@ -68,7 +99,7 @@ Deno.serve(async req => {
     const utm = item?.utm_params ?? {};
     const { data: orderId, error: applyError } = await supabase.rpc('apply_lynk_payment', {
       p_event_id: event.id,
-      p_order_id: utm.utm_source === 'padepokanagile' ? String(utm.utm_content ?? '') : null,
+      p_order_id: isOurs(item) ? String(utm.utm_content ?? '') : null,
       p_email: email,
       p_title: String(item?.title ?? ''),
       p_price: Math.round(Number(item?.price) || 0),
@@ -78,5 +109,5 @@ Deno.serve(async req => {
     else if (orderId) matched.push(orderId);
   }
   // Pembayaran yang tidak cocok tetap tersimpan dan muncul di halaman admin untuk dilunasi manual.
-  return json({ matched });
+  return json({ matched }, status);
 });

@@ -143,6 +143,10 @@ function lynkWebhook(raw, timestamp = '', signature = '') {
   const email = String(message.customer?.email ?? '').trim();
   const items = message.items ?? [];
   const titles = items.map(item => String(item?.title ?? '')).filter(Boolean);
+  // Akun Lynk.id dipakai bersama aplikasi lain: abaikan pembayaran yang bukan untuk training di sini.
+  // (Di produksi, kiriman seperti ini diteruskan ke Papan.)
+  const known = title => get('select 1 ok from trainings where lower(trim(lynk_title)) = lower(trim(?))', title);
+  if (!items.some(item => item?.utm_params?.utm_source === 'padepokanagile') && !titles.some(known)) return { ignored: true };
   const eventId = randomUUID();
   run('insert into payment_events (id, message_id, ref_id, email, item_titles, grand_total, payload, created_at) values (?,?,?,?,?,?,?,?)',
     eventId, messageId, refId, email, JSON.stringify(titles), Number.isFinite(Number(grandTotal)) ? Math.round(Number(grandTotal)) : null, JSON.stringify(body), now());

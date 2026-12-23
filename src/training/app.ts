@@ -281,13 +281,13 @@ function viewAdmin() {
       <td><div class="who">${face(o.buyer_name, o.buyer_avatar, 40)}<div><b>${esc(o.buyer_name)}</b> &lt;${esc(o.buyer_email)}&gt;<br><span class="muted">${describe(o.class_id)} · ${rupiah(o.amount_idr)}</span></div></div></td>
       <td><button class="btn ghost" data-do="mark-paid" data-id="${o.id}">Tandai lunas</button></td>
     </tr>`).join('')}</table>` : '<p class="empty">Tidak ada.</p>'}
-    <h2>Pembayaran Lynk.id yang belum cocok</h2>
+    ${state!.events.length ? `<h2>Pembayaran Lynk.id yang belum cocok</h2>
     <p class="muted">Pembayaran sudah masuk, tetapi kami tidak menemukan pesanan yang cocok. Misalnya, pembeli membayar langsung dari halaman Lynk.id dengan email lain, harga produk di Lynk.id lebih rendah dari harga training, atau kelasnya sudah dibatalkan. Cari pesanannya di atas dan tandai lunas, lalu klik Sudah ditangani di sini.</p>
-    ${state!.events.length ? `<table>${state!.events.map(e => `<tr>
+    <table>${state!.events.map(e => `<tr>
       <td><b>${esc(e.email)}</b><br><span class="muted">${esc(e.item_titles.join(', '))} · ${e.grand_total == null ? '' : rupiah(e.grand_total)} · ref ${esc(e.ref_id)}</span></td>
       <td class="muted">${when(e.created_at)}</td>
       <td><button class="btn ghost" data-do="resolve" data-id="${e.id}">Sudah ditangani</button></td>
-    </tr>`).join('')}</table>` : '<p class="empty">Tidak ada.</p>'}
+    </tr>`).join('')}</table>` : ''}
     <h2 id="form-training">${t ? 'Ubah training' : 'Buat training'}</h2>
     <form class="form panel" data-form="training" data-key="${t?.id ?? ''}">
       <label>Judul<input name="title" required maxlength="200" value="${esc(t?.title)}"></label>
