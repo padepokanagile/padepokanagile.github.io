@@ -63,7 +63,7 @@ const email = 'pendekar.agile@gmail.com';
   <link rel="icon" sizes="48x48" href="/favicon.ico"/>
   <link rel="icon" type="image/svg+xml" sizes="any" href="/logo.svg"/>
   <link rel="apple-touch-icon" href="/apple-touch-icon.png"/>
-  <meta property="og:image" content={new URL('/jakarta.svg',Astro.site).href}/>
+  <meta property="og:image" content={new URL('/jakarta-diam.svg',Astro.site).href}/>
 </head>
 <body id="atas">
 <header class="wrap">
@@ -99,7 +99,10 @@ const email = 'pendekar.agile@gmail.com';
         <h1>{t('Membangun masyarakat Indonesia yang','Building a more agile and adaptable')} <em>{t('tangkas dan adaptif.','Indonesia.')}</em></h1>
         <a class="button" href="#tentang">{t('Kenali Padepokan Agile','Discover Padepokan Agile')} <Icon name="down"/></a>
       </div>
-      <img src="/jakarta.svg" width="596" height="335" alt={t('Ilustrasi Monas dan cakrawala Jakarta saat senja','Jakarta’s National Monument and skyline at sunset')}/>
+      <picture>
+        <source media="(prefers-reduced-motion:reduce)" srcset="/jakarta-diam.svg"/>
+        <img src="/jakarta.svg" width="596" height="335" alt={t('Ilustrasi Monas dan cakrawala Jakarta saat senja','Jakarta’s National Monument and skyline at sunset')}/>
+      </picture>
     </div>
   </div>
   <div class="light">
