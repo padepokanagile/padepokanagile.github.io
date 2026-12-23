@@ -1,0 +1,51 @@
+// Kelas terdekat untuk beranda. Sengaja memakai fetch biasa, supaya beranda tidak ikut memuat supabase-js.
+import type { State } from './types';
+
+interface Upcoming { id: string; starts_at: string; training: { title: string; duration_minutes: number; price_idr: number; banner_url: string | null }; teacher: { full_name: string; avatar_url: string | null } }
+const LIMIT = 3;
+const { PUBLIC_SUPABASE_URL: url, PUBLIC_SUPABASE_KEY: key, PUBLIC_API_URL: api } = import.meta.env;
+
+async function load(): Promise<Upcoming[]> {
+  const now = new Date().toISOString();
+  if (url) {
+    const query = new URLSearchParams({
+      select: 'id,starts_at,training:trainings!inner(title,duration_minutes,price_idr,banner_url),teacher:profiles!teacher_id(full_name,avatar_url)',
+      status: 'eq.open', starts_at: 'gt.' + now, 'training.is_published': 'eq.true', order: 'starts_at', limit: String(LIMIT),
+    });
+    const response = await fetch(url + '/rest/v1/classes?' + query, { headers: { apikey: key } });
+    if (!response.ok) throw new Error('Jadwal gagal dimuat: ' + response.status);
+    return response.json();
+  }
+  const response = await fetch((api ?? 'http://localhost:8787').replace(/\/$/, '') + '/state');
+  if (!response.ok) throw new Error('Jadwal gagal dimuat: ' + response.status);
+  const state: State = await response.json();
+  return state.classes.filter(c => c.status === 'open' && c.starts_at > now).flatMap(c => {
+    const training = state.trainings.find(t => t.id === c.training_id && t.is_published);
+    return training ? [{ id: c.id, starts_at: c.starts_at, training, teacher: { full_name: c.teacher_name, avatar_url: c.teacher_avatar } }] : [];
+  }).slice(0, LIMIT);
+}
+
+const list = document.getElementById('upcoming')!;
+const template = document.getElementById('upcoming-card') as HTMLTemplateElement;
+const locale = document.documentElement.lang === 'en' ? 'en-GB' : 'id-ID';
+const date = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
+
+function image(element: HTMLImageElement, src: string | null, allowed: RegExp) {
+  if (src && allowed.test(src)) element.src = src; else element.remove();
+}
+
+load().then(classes => {
+  if (!classes.length) { list.querySelector<HTMLElement>('.none')!.hidden = false; return; }
+  for (const c of classes) {
+    const card = template.content.cloneNode(true) as DocumentFragment;
+    const put = (name: string, text: string) => { card.querySelector('.' + name)!.textContent = text; };
+    card.querySelector('a')!.href = '/kelas/#kelas-' + c.id;
+    image(card.querySelector('.thumb img')!, c.training.banner_url, /^(https:\/\/|\/banners\/|data:image\/jpeg;base64,)/);
+    image(card.querySelector('.face')!, c.teacher.avatar_url, /^(https:\/\/|\/avatars\/)/);
+    put('when', date.format(new Date(c.starts_at)) + ' WIB');
+    put('title', c.training.title);
+    put('name', c.teacher.full_name);
+    put('price', 'Rp' + c.training.price_idr.toLocaleString('id-ID') + ' · ' + c.training.duration_minutes + ' ' + list.dataset.minutes);
+    list.append(card);
+  }
+}).catch(error => console.error(error)); // tombol ke halaman kelas tetap ada

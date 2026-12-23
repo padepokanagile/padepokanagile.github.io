@@ -505,4 +505,5 @@ payDialog.addEventListener('close', () => {
   document.querySelector<HTMLElement>(`[data-do="pay"][data-id="${id}"]`)?.focus();
 });
 
-act(async () => {});
+const target = /^#kelas-/.test(location.hash) ? location.hash.slice(1) : null; // tautan ke satu kelas, dari beranda
+act(async () => {}).then(() => { if (target) document.getElementById(target)?.scrollIntoView({ block: 'center' }); });
