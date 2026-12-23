@@ -40,6 +40,7 @@ const pendekar = [
   ['Bang Julio','julio-monoarta-31ab577'],
   ['Ki Adnan','adnan-ramadhan-48723a5a'],
   ['Mba Diah','diah-hayu-ramyastri'],
+  ['Kak Tofin','https://mustofin.com'],
   ['Zen Master','zenaufa','Pranatacara'],
   ['Idur','rudyrahadian','Juru Bicara'],
   ['Bunda Aci','asri-asyirini-fajrin-94001523','Empu'],
@@ -180,7 +181,7 @@ const email = 'pendekar.agile@gmail.com';
       <ul class="directory">
         {pendekar.map(([name,profile,role])=><li>
           <a href={profile.startsWith('https:') ? profile : 'https://www.linkedin.com/in/'+profile}>
-            <div><strong>{name}</strong>{en && role ? roles[role] : role}</div><Icon name={profile.startsWith('https:') ? 'linktree' : 'linkedin'}/>
+            <div><strong>{name}</strong>{en && role ? roles[role] : role}</div>{profile.startsWith('https:') && !profile.startsWith('https://linktr.ee/') ? <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="flex:none"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20"/></svg> : <Icon name={profile.startsWith('https:') ? 'linktree' : 'linkedin'}/>}
           </a>
         </li>)}
       </ul>
