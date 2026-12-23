@@ -4,6 +4,7 @@ import videoIcon from 'bootstrap-icons/icons/camera-video.svg?raw';
 import linkedinIcon from 'bootstrap-icons/icons/linkedin.svg?raw';
 import * as backend from './backend';
 import { bannerField, type BannerField } from './banner-field';
+import { forgetWish, wantToBuy, wish } from './purchase';
 import type { Class, Order, State, Testimonial, Training } from './types';
 
 const root = document.getElementById('app')!;
@@ -103,11 +104,13 @@ function renderPay() {
   else if (focused) (payDialog.querySelector<HTMLElement>(`[data-do="${focused}"]`) ?? payDialog.querySelector<HTMLElement>('.close'))?.focus();
 }
 
+const pageLink = (t: Training) => t.is_published ? `<a class="title" href="/kelas/${esc(t.slug)}/">${esc(t.title)}</a>` : esc(t.title);
+
 function cardTop(c: Class, t: Training) {
   return `<div class="top">
       <div class="date"><b>${part(c.starts_at, { day: 'numeric' })}</b><span>${part(c.starts_at, { month: 'short' })}</span></div>
       <div>
-        <h3>${esc(t.title)}</h3>
+        <h3>${pageLink(t)}</h3>
         <p class="meta">${icon(calendarIcon)}${part(c.starts_at, { weekday: 'long' })}, ${part(c.starts_at, { hour: '2-digit', minute: '2-digit' })} WIB</p>
         <p class="meta">${icon(clockIcon)}${t.duration_minutes} menit ${icon(videoIcon)}Online</p>
       </div>
@@ -254,7 +257,7 @@ function viewSchedule() {
       <p class="muted">Kuasai topiknya? Buka kelasmu sendiri.</p>
       <div class="grid">${withoutClass.map(t => `<article class="card slim" style="--c:${accent(t.id)}">
         ${banner(t)}
-        <h3>${esc(t.title)}</h3>
+        <h3>${pageLink(t)}</h3>
         <p class="meta">${icon(clockIcon)}${t.duration_minutes} menit · ${rupiah(t.price_idr)}</p>
         ${t.description ? `<p class="desc">${esc(t.description.replace(/\s*\[contoh\]$/, ''))}</p>` : ''}
         <button class="btn ghost" data-do="open-class">Buka kelas untuk training ini</button>
@@ -384,7 +387,7 @@ function viewAdmin() {
     ${state!.trainings.length ? `<table><tr><th>Judul</th><th>Harga</th><th>Status</th><th></th></tr>${state!.trainings.map(t => `<tr>
       <td><div class="who" style="--c:${accent(t.id)}">${banner(t)}<div><b>${esc(t.title)}</b><br><span class="muted">${t.duration_minutes} menit${t.lynk_url ? '' : ' · tautan Lynk.id belum diisi'}${t.banner_url ? '' : ' · banner belum diisi'}</span></div></div></td>
       <td>${rupiah(t.price_idr)}</td><td><span class="tag ${t.is_published ? 'open' : 'cancelled'}">${t.is_published ? 'Tampil' : 'Draf'}</span></td>
-      <td><div class="row"><button class="btn ghost" data-do="edit" data-id="${t.id}">Ubah</button><button class="btn ghost" data-do="publish" data-id="${t.id}">${t.is_published ? 'Sembunyikan' : 'Tampilkan'}</button></div></td>
+      <td><div class="row"><button class="btn ghost" data-do="edit" data-id="${t.id}">Ubah</button><button class="btn ghost" data-do="publish" data-id="${t.id}">${t.is_published ? 'Sembunyikan' : 'Tampilkan'}</button>${t.is_published ? `<a class="textlink" href="/kelas/${esc(t.slug)}/" target="_blank" rel="noopener">Lihat halaman</a>` : ''}</div></td>
     </tr>`).join('')}</table>` : '<p class="empty">Belum ada training.</p>'}`;
 }
 
@@ -498,7 +501,7 @@ document.addEventListener('click', event => {
     case 'resolve': act(() => backend.resolveEvent(id), 'Pembayaran ditandai sudah ditangani.'); break;
     case 'logout': act(async () => { await backend.logout(); mine = 'ikuti'; editing = null; filter = ''; day = ''; }); break;
     case 'buy':
-      if (!state?.user) { tab = 'masuk'; notice = { text: 'Masuk dulu untuk mendaftar kelas.' }; render(); break; }
+      if (!state?.user) { wantToBuy(id, true); tab = 'masuk'; notice = { text: 'Masuk dulu untuk mendaftar kelas.' }; render(); break; }
       act(async () => { await backend.buy(id); paying = id; }); break;
     case 'pay': paying = id; notice = null; render(); break;
     case 'close-pay': payDialog.close(); break;
@@ -540,7 +543,7 @@ document.addEventListener('submit', event => {
   } else if (form.dataset.form === 'testimonial') {
     act(() => backend.saveTestimonial(form.dataset.key!, values.body), 'Terima kasih. Testimonimu tampil setelah disetujui admin.', form);
   } else if (form.dataset.form === 'login') {
-    act(() => backend.login(values.email, values.name)).then(() => { if (state?.user) { tab = 'jadwal'; history.replaceState(null, '', '#jadwal'); render(); } });
+    act(() => backend.login(values.email, values.name)).then(() => { if (state?.user) { tab = 'jadwal'; history.replaceState(null, '', '#jadwal'); render(); resumePurchase(); } });
   } else if (form.dataset.form === 'class') {
     // Isian datetime-local dibaca sebagai WIB, di mana pun perangkat penggunanya berada.
     act(() => backend.createClass({ ...values, capacity: Number(values.capacity), starts_at: new Date(values.starts_at + ':00+07:00').toISOString() }), 'Kelas diajukan. Menunggu persetujuan admin.', form);
@@ -578,4 +581,22 @@ payDialog.addEventListener('close', () => {
 });
 
 const target = /^#kelas-/.test(location.hash) ? location.hash.slice(1) : null; // tautan ke satu kelas, dari beranda
-act(async () => {}).then(() => { if (target) document.getElementById(target)?.scrollIntoView({ block: 'center' }); });
+act(async () => {}).then(() => { if (target) document.getElementById(target)?.scrollIntoView({ block: 'center' }); resumePurchase(); });
+
+// Melanjutkan pembelian dari halaman training, atau yang tertunda karena harus masuk dulu.
+function resumePurchase() {
+  const w = wish();
+  if (!w || !state) return;
+  if (!state.user) {
+    if (w.asked) return forgetWish(); // sudah pernah diminta masuk dan kembali tanpa masuk
+    wantToBuy(w.id, true);
+    if (!state.local) { act(backend.loginGoogle); return; }
+    tab = 'masuk'; notice = { text: 'Masuk dulu untuk mendaftar kelas.' }; render();
+    return;
+  }
+  forgetWish();
+  const order = myOrder(w.id);
+  if (order?.status === 'paid') return;
+  if (order) { paying = w.id; notice = null; render(); }
+  else act(async () => { await backend.buy(w.id); paying = w.id; });
+}

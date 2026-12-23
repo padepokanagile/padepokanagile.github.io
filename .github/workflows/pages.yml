@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Memperbarui halaman tiap training (/kelas/<slug>/) dan pratinjau tautannya dari database.
+  schedule:
+    - cron: '17 * * * *'
 permissions:
   contents: read
   pages: write

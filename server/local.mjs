@@ -30,6 +30,7 @@ for (const column of ['avatar_url', 'headline', 'bio', 'linkedin_url']) {
   try { db.exec('alter table users add column ' + column + ' text'); } catch { /* kolom sudah ada */ }
 }
 try { db.exec('alter table trainings add column banner_url text'); } catch { /* kolom sudah ada */ }
+try { db.exec('alter table trainings add column slug text'); } catch { /* kolom sudah ada */ }
 try { db.exec('alter table payment_events add column resolved_at text'); } catch { /* kolom sudah ada */ }
 
 const all = (sql, ...args) => db.prepare(sql).all(...args);
@@ -87,7 +88,25 @@ function uniqueLynkTitle(title, exceptId = '') {
 
 const paidCount = classId => get('select count(*) n from orders where class_id = ? and status = \'paid\'', classId).n;
 
+// Sama dengan set_training_slug di migrasi Supabase, tapi diisi saat dibaca karena seed.mjs menulis langsung ke database.
+function fillSlugs() {
+  for (const t of all('select id, title from trainings where slug is null order by created_at')) {
+    const base = t.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80).replace(/-$/, '') || 'training';
+    let slug = base;
+    for (let n = 2; get('select 1 ok from trainings where slug = ?', slug); n++) slug = base + '-' + n;
+    run('update trainings set slug = ? where id = ?', slug, t.id);
+  }
+}
+function trainingPage(slug) {
+  fillSlugs();
+  const t = get('select id, slug, title, description, duration_minutes, price_idr, banner_url from trainings where slug = ? and is_published = 1', slug);
+  if (!t) return null;
+  const classes = all('select c.id, c.starts_at, c.capacity, c.teacher_id, u.full_name, u.avatar_url, u.headline from classes c join users u on u.id = c.teacher_id where c.training_id = ? and c.status = \'open\' and c.starts_at > ? order by c.starts_at', t.id, now());
+  return { ...t, classes: classes.map(({ full_name, avatar_url, headline, ...c }) => ({ ...c, paid: paidCount(c.id), teacher: { full_name, avatar_url, headline } })) };
+}
+
 function state(user) {
+  fillSlugs();
   const admin = !!user?.is_admin;
   const uid = user?.id ?? '';
   const trainings = all(// Peserta dan pengajar tetap melihat training kelasnya walaupun sudah disembunyikan.
@@ -114,7 +133,7 @@ function state(user) {
   return { user: user ?? null, trainings, classes, orders, certificates, testimonials: publicTestimonials(), reviews, events, local: true };
 }
 
-const publicTestimonials = () => all('select t.body, s.recipient_name name, u.avatar_url, u.headline, s.training_title, c.teacher_id, s.teacher_name from testimonials t join certificates s on s.id = t.certificate_id join users u on u.id = s.user_id left join classes c on c.id = s.class_id where t.status = \'approved\' order by t.updated_at desc limit 200');
+const publicTestimonials = () => all('select t.body, s.recipient_name name, u.avatar_url, u.headline, s.training_title, c.training_id, c.teacher_id, s.teacher_name from testimonials t join certificates s on s.id = t.certificate_id join users u on u.id = s.user_id left join classes c on c.id = s.class_id where t.status = \'approved\' order by t.updated_at desc limit 200');
 // Sama dengan save_testimonial: isi kosong berarti dihapus, isi yang diubah harus disetujui lagi.
 function saveTestimonial(certificateId, value, user) {
   if (!get('select 1 ok from certificates where id = ? and user_id = ?', certificateId, user.id)) fail(403, 'Testimoni hanya bisa ditulis peserta yang hadir.');
@@ -236,6 +255,8 @@ function route(method, path, body, user, headers) {
     return { ok: true };
   }
 
+  if (resource === 'trainings' && method === 'GET' && !id) { fillSlugs(); return all('select id, slug, title, description, duration_minutes, price_idr, banner_url from trainings where is_published = 1'); }
+  if (resource === 'trainings' && method === 'GET' && id) return trainingPage(id);
   if (resource === 'trainings' && method === 'POST' && !id) {
     needAdmin();
     const t = trainingInput(body);

@@ -149,6 +149,7 @@ import Icon from '../../Icon.astro';
   .card{display:grid;gap:14px;background:white;border-radius:18px;padding:22px;overflow:hidden;container-type:inline-size;box-shadow:0 2px 10px #1e335612;transition:transform .15s,box-shadow .15s}
   .card:hover{transform:translateY(-3px);box-shadow:0 14px 32px #1e335624}
   .card p{margin:0}
+  .card .title:hover{text-decoration:underline;text-underline-offset:4px}
   .info{display:grid;gap:14px}
   @container (min-width:470px){.info{grid-template-columns:1fr minmax(240px,47%);align-items:start;gap:16px}.info .teacher{padding:10px 12px;gap:10px}}
   .banner{aspect-ratio:5/2;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' fill='none' stroke='%23ffffff' stroke-opacity='.07' stroke-width='1.5'%3E%3Cellipse cx='14' cy='14' rx='11' ry='6' transform='rotate(45 14 14)'/%3E%3Cellipse cx='42' cy='14' rx='11' ry='6' transform='rotate(-45 42 14)'/%3E%3Cellipse cx='14' cy='42' rx='11' ry='6' transform='rotate(-45 14 42)'/%3E%3Cellipse cx='42' cy='42' rx='11' ry='6' transform='rotate(45 42 42)'/%3E%3Ccircle cx='28' cy='28' r='2'/%3E%3C/svg%3E"),linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 55%,#1e3356));overflow:hidden}

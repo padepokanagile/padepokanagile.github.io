@@ -1,0 +1,24 @@
+---
+// Satu halaman per training yang terbit, dibuat saat build. Isi terbarunya dimuat lagi di browser.
+// Training yang terbit setelah build terakhir ditangani 404.astro sampai build berikutnya.
+import Public from '../../Public.astro';
+import { publishedTrainings } from '../../training/public';
+import { summary, trainingIntro } from '../../training/training-page';
+
+export async function getStaticPaths() {
+  return (await publishedTrainings()).map(t => ({ params: { slug: t.slug }, props: { t } }));
+}
+const { t } = Astro.props;
+const text = summary(t.description).replace(/\s+/g, ' ');
+const description = text ? (text.length > 160 ? text.slice(0, 157).trimEnd() + '…' : text) : `Kelas online ${t.duration_minutes} menit di Padepokan Agile.`;
+---
+<Public title={t.title} description={description} path={`/kelas/${t.slug}/`} image={t.banner_url?.startsWith('https://') ? t.banner_url : null}>
+  <Fragment slot="main" set:html={trainingIntro(t, '<p><a class="btn gold" href="/kelas/">Lihat jadwal</a></p>')}/>
+  <script>
+    import { showTraining } from '../../training/training-page';
+    // Kalau gagal dimuat, isi dari build tetap tampil.
+    showTraining(document.getElementById('page')!, location.pathname.split('/')[2]).then(found => {
+      if (!found) document.getElementById('page')!.innerHTML = '<h1>Training ini sudah tidak tersedia</h1><p><a class="btn" href="/kelas/">Lihat kelas lain</a></p>';
+    }).catch(error => console.error(error));
+  </script>
+</Public>

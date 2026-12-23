@@ -1,0 +1,17 @@
+---
+// Juga menangani /kelas/<slug>/ milik training yang baru terbit dan belum ikut build.
+import Public from '../Public.astro';
+---
+<Public title="Halaman tidak ditemukan" description="Halaman ini tidak ada di padepokanagile.id.">
+  <Fragment slot="main"><h1>Halaman tidak ditemukan</h1><p>Tautannya mungkin salah atau sudah berubah.</p><p><a class="btn" href="/kelas/">Lihat kelas</a></p></Fragment>
+  <script>
+    import { showTraining } from '../training/training-page';
+    const slug = location.pathname.match(/^\/kelas\/([a-z0-9-]+)\/?$/)?.[1];
+    if (slug) {
+      const page = document.getElementById('page')!;
+      const missing = page.innerHTML;
+      page.innerHTML = '<p class="muted">Memuat…</p>';
+      showTraining(page, slug).catch(error => { console.error(error); return false; }).then(found => { if (!found) page.innerHTML = missing; });
+    }
+  </script>
+</Public>
