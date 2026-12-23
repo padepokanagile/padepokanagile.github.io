@@ -10,11 +10,13 @@ const root = document.getElementById('app')!;
 const account = document.getElementById('account')!;
 const heroExtra = document.getElementById('hero-extra')!;
 const dialog = document.getElementById('profile') as HTMLDialogElement;
+const payDialog = document.getElementById('pay') as HTMLDialogElement;
 let state: State | null = null;
 let tab = location.hash.slice(1) || 'jadwal';
 let notice: { text: string; bad?: boolean } | null = null;
 let editing: string | null = null;
 let bannerInput: BannerField | null = null; // dipertahankan saat halaman digambar ulang, supaya gambar pilihan tidak hilang
+let paying: string | null = null; // kelas yang pembayarannya sedang tampil di pop-up
 let filter = '';
 let day = ''; // tanggal terpilih di kalender, YYYY-MM-DD (WIB)
 let month = ''; // bulan yang tampil di kalender, YYYY-MM
@@ -58,7 +60,7 @@ const dayKey = (date: string | Date) => new Intl.DateTimeFormat('en-CA', { year:
 const dayLabel = (key: string, options: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => new Intl.DateTimeFormat('id-ID', { ...options, timeZone: 'UTC' }).format(new Date(key + 'T00:00:00Z'));
 const openClasses = () => state!.classes.filter(c => c.status === 'open' && upcoming(c) && training(c.training_id)?.is_published);
 // Selesai dihitung dari waktu mulai ditambah durasi, supaya tautan ruang tetap ada selama kelas berlangsung.
-const finished = (c: Class) => new Date(c.starts_at).getTime() + (training(c.training_id)?.duration_minutes ?? 90) * 60000 < Date.now();
+const finished = (c: Class) => new Date(c.starts_at).getTime() + (training(c.training_id)?.duration_minutes ?? 60) * 60000 < Date.now();
 
 // Id pesanan ikut di tautan checkout. Lynk.id mengembalikannya di webhook, jadi pembayaran langsung dikenali.
 function checkoutLink(order: Order, t: Training) {
@@ -69,16 +71,36 @@ function checkoutLink(order: Order, t: Training) {
   return esc(url.href);
 }
 
-function payBox(order: Order, t: Training) {
-  return `<div class="pay">
-    <p>Bayar <b>${rupiah(order.amount_idr)}</b> lewat tombol di bawah. Tombol itu membawa kode pesananmu, jadi pembayaranmu langsung kami kenali. Sebaiknya tetap pakai email <b>${esc(order.buyer_email)}</b> saat checkout.</p>
-    <div class="row">
-      ${t.lynk_url ? `<a class="btn gold" href="${checkoutLink(order, t)}" target="_blank" rel="noopener">Bayar di Lynk.id</a>` : '<span class="muted">Tautan Lynk.id belum diisi admin.</span>'}
-      ${state!.local ? `<button class="btn ghost" data-do="simulate" data-id="${order.id}">Simulasikan pembayaran (lokal)</button>` : ''}
-      <button class="btn ghost" data-do="refresh" data-id="${order.id}">Cek status</button>
-      <button class="btn ghost" data-do="cancel-order" data-id="${order.id}">Batalkan</button>
-    </div>
-  </div>`;
+// Di kartu cukup status dan satu tombol. Pembayarannya sendiri ada di pop-up.
+function payPrompt(order: Order) {
+  return `<div class="buy"><div class="price">${rupiah(order.amount_idr)}<span>Menunggu pembayaran</span></div><button class="btn gold" data-do="pay" data-id="${order.class_id}">Bayar sekarang</button></div>`;
+}
+
+// Pop-up pembayaran untuk kelas di `paying`, digambar ulang bersama halaman.
+function renderPay() {
+  const c = state!.classes.find(k => k.id === paying);
+  const t = c && training(c.training_id);
+  const order = c && myOrder(c.id);
+  if (!c || !t || !order || c.status === 'cancelled') { paying = null; payDialog.close(); return; }
+  const focused = payDialog.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.do : null;
+  const close = '<button class="close" data-do="close-pay" aria-label="Tutup">×</button>';
+  const about = `<p class="muted"><b>${esc(t.title)}</b><br>${when(c.starts_at)}</p>`;
+  payDialog.innerHTML = order.status === 'paid'
+    ? `${close}<h2 id="pay-title">Kamu sudah terdaftar</h2>${about}
+      <p>Pembayaranmu sudah kami terima.${c.meeting_url ? ' Tautan ruang kelas juga ada di tab Kelas saya.' : ''}</p>
+      ${c.meeting_url ? `<a class="btn wide" href="${link(c.meeting_url)}" target="_blank" rel="noopener">${icon(videoIcon)}Masuk ke ruang kelas</a>` : ''}`
+    : `${close}<h2 id="pay-title">Selesaikan pembayaran</h2>${about}
+      <p class="total">${rupiah(order.amount_idr)}</p>
+      ${t.lynk_url ? `<a class="btn gold wide" data-do="checkout" href="${checkoutLink(order, t)}" target="_blank" rel="noopener" autofocus>Bayar di Lynk.id</a>
+      <p class="muted hint">Sebaiknya pakai email <b>${esc(order.buyer_email)}</b> saat checkout.</p>` : '<p class="muted">Tautan Lynk.id belum diisi admin.</p>'}
+      ${notice ? `<p class="notice ${notice.bad ? 'bad' : ''}" role="status">${esc(notice.text)}</p>` : ''}
+      <div class="after">
+        <button class="btn ghost" data-do="refresh" data-id="${order.id}">Sudah bayar? Cek status</button>
+        ${state!.local ? `<button class="btn ghost" data-do="simulate" data-id="${order.id}">Simulasikan pembayaran (lokal)</button>` : ''}
+        <button class="textlink" data-do="cancel-order" data-id="${order.id}">Batalkan pesanan</button>
+      </div>`;
+  if (!payDialog.open) payDialog.showModal();
+  else if (focused) (payDialog.querySelector<HTMLElement>(`[data-do="${focused}"]`) ?? payDialog.querySelector<HTMLElement>('.close'))?.focus();
 }
 
 function cardTop(c: Class, t: Training) {
@@ -101,7 +123,7 @@ function classCard(c: Class) {
   let action = '';
   if (order && c.status === 'cancelled') action = `<p><span class="tag cancelled">Dibatalkan</span></p>${order.status === 'paid' ? '<p class="muted">Kelas ini dibatalkan. Hubungi <a class="textlink" href="mailto:pendekar.agile@gmail.com">pendekar.agile@gmail.com</a> soal pembayaranmu.</p>' : ''}`;
   else if (order?.status === 'paid') action = `<p class="ok">Kamu sudah terdaftar.</p>${c.meeting_url ? `<a class="btn" href="${link(c.meeting_url)}" target="_blank" rel="noopener">${icon(videoIcon)}Masuk ke ruang kelas</a>` : ''}`;
-  else if (order) action = payBox(order, t);
+  else if (order) action = payPrompt(order);
   else if (c.teacher_id === state!.user?.id) action = '<p class="muted">Kamu pengajar kelas ini.</p>';
   else action = `<div class="buy"><div class="price">${rupiah(t.price_idr)}<span>per orang</span></div>${full ? '<span class="tag cancelled">Penuh</span>' : `<button class="btn gold" data-do="buy" data-id="${c.id}">Daftar</button>`}</div>`;
   return `<article class="card" id="kelas-${c.id}" style="--c:${accent(t.id)}">
@@ -295,7 +317,7 @@ function viewAdmin() {
       <label>Judul<input name="title" required maxlength="200" value="${esc(t?.title)}"></label>
       <label>Deskripsi<textarea name="description" rows="3">${esc(t?.description)}</textarea></label>
       <div id="banner-input"></div>
-      <label>Durasi (menit)<input type="number" name="duration_minutes" min="1" required value="${t?.duration_minutes ?? 90}"></label>
+      <label>Durasi (menit)<input type="number" name="duration_minutes" min="1" required value="${t?.duration_minutes ?? 60}"></label>
       <label>Harga (Rp)<input type="number" name="price_idr" min="1" required value="${t?.price_idr ?? 75000}"></label>
       <label>Tautan checkout Lynk.id<input type="url" name="lynk_url" placeholder="https://lynk.id/.../checkout" value="${esc(t?.lynk_url)}"></label>
       <label>Judul produk di Lynk.id<input name="lynk_title" maxlength="200" value="${esc(t?.lynk_title)}"></label>
@@ -332,6 +354,7 @@ function draw(html: string) {
 
 function render() {
   if (!state) return;
+  if (paying) renderPay(); // lebih dulu: kalau pop-up tertutup, pesannya tampil di halaman
   const user = state.user;
   if (!['jadwal', 'saya', 'admin', 'masuk'].includes(tab) || (tab === 'admin' && !user?.is_admin) || (tab === 'masuk' && user)) tab = 'jadwal';
   account.innerHTML = user
@@ -354,7 +377,7 @@ function render() {
       <button class="btn gold">Masuk</button>
     </form>`;
   draw(`<nav class="tabs">${tabs.map(([id, label]) => `<button data-do="tab" data-id="${id}" ${tab === id ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</nav>
-    ${notice ? `<p class="notice ${notice.bad ? 'bad' : ''}" role="status">${esc(notice.text)}</p>` : ''}
+    ${notice && !paying ? `<p class="notice ${notice.bad ? 'bad' : ''}" role="status">${esc(notice.text)}</p>` : ''}
     ${tab === 'masuk' && !user ? login : tab === 'admin' ? viewAdmin() : tab === 'saya' ? viewMine() : viewSchedule()}`);
   const slot = document.getElementById('banner-input');
   const key = editing ?? '';
@@ -421,7 +444,9 @@ document.addEventListener('click', event => {
     case 'logout': act(async () => { await backend.logout(); mine = 'ikuti'; editing = null; filter = ''; day = ''; }); break;
     case 'buy':
       if (!state?.user) { tab = 'masuk'; notice = { text: 'Masuk dulu untuk mendaftar kelas.' }; render(); break; }
-      act(() => backend.buy(id), 'Pesanan dibuat. Lanjutkan pembayarannya di kartu kelas.'); break;
+      act(async () => { await backend.buy(id); paying = id; }); break;
+    case 'pay': paying = id; notice = null; render(); break;
+    case 'close-pay': payDialog.close(); break;
     case 'cancel-order': act(() => backend.cancelOrder(id), 'Pesanan dibatalkan.'); break;
     case 'simulate': act(async () => {
       const result = await backend.simulatePayment(id);
@@ -470,5 +495,14 @@ document.addEventListener('submit', event => {
 
 // Klik di luar kotak profil menutupnya.
 dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+payDialog.addEventListener('click', event => { if (event.target === payDialog) payDialog.close(); });
+// Ditutup pengguna (tombol, Esc, klik di luar): pesanannya tetap ada dan bisa dilanjutkan dari kartu.
+payDialog.addEventListener('close', () => {
+  if (!paying) return;
+  const id = paying;
+  paying = null; notice = null;
+  render();
+  document.querySelector<HTMLElement>(`[data-do="pay"][data-id="${id}"]`)?.focus();
+});
 
 act(async () => {});

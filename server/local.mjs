@@ -16,7 +16,7 @@ db.exec([
   'pragma foreign_keys = on',
   'create table if not exists users (id text primary key, email text not null unique, full_name text not null, is_admin integer not null default 0, created_at text not null)',
   'create table if not exists sessions (token text primary key, user_id text not null references users(id) on delete cascade)',
-  'create table if not exists trainings (id text primary key, title text not null, description text not null default \'\', duration_minutes integer not null default 90, price_idr integer not null, lynk_url text, lynk_title text, is_published integer not null default 0, created_at text not null)',
+  'create table if not exists trainings (id text primary key, title text not null, description text not null default \'\', duration_minutes integer not null default 60, price_idr integer not null, lynk_url text, lynk_title text, is_published integer not null default 0, created_at text not null)',
   'create table if not exists classes (id text primary key, training_id text not null references trainings(id) on delete cascade, teacher_id text not null references users(id), starts_at text not null, capacity integer not null default 20, meeting_url text not null, status text not null default \'pending\', created_at text not null)',
   'create table if not exists orders (id text primary key, class_id text not null references classes(id) on delete cascade, buyer_id text not null references users(id), buyer_email text not null, amount_idr integer not null, status text not null default \'pending\', lynk_ref_id text, paid_at text, created_at text not null, unique (class_id, buyer_id))',
   'create table if not exists payment_events (id text primary key, message_id text not null unique, ref_id text, email text, item_titles text not null, grand_total integer, payload text not null, matched_order_id text, created_at text not null)',
@@ -69,7 +69,7 @@ function trainingInput(body) {
   return {
     title,
     description: text(body.description, 'Deskripsi'),
-    duration_minutes: positive(body.duration_minutes ?? 90, 'Durasi'),
+    duration_minutes: positive(body.duration_minutes ?? 60, 'Durasi'),
     price_idr: positive(body.price_idr, 'Harga'),
     lynk_url: httpsUrl(body.lynk_url, 'Tautan Lynk.id', false),
     lynk_title: text(body.lynk_title, 'Judul produk Lynk.id', 200) || null,

@@ -6,7 +6,7 @@
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>Training | Padepokan Agile</title>
-  <meta name="description" content="Kelas online 1,5 jam bersama para Pendekar Agile. Lihat jadwal, daftar, atau buka kelasmu sendiri."/>
+  <meta name="description" content="Kelas online 1 jam bersama para Pendekar Agile. Lihat jadwal, daftar, atau buka kelasmu sendiri."/>
   <link rel="canonical" href={new URL('/kelas/', Astro.site)}/>
   <link rel="icon" sizes="48x48" href="/favicon.ico"/>
   <link rel="icon" type="image/svg+xml" sizes="any" href="/logo.svg"/>
@@ -22,12 +22,13 @@
     <div>
     <small>Training</small>
     <h1>Belajar langsung dari <em>Pendekar Agile.</em></h1>
-    <p>Kelas online 1,5 jam dengan harga terjangkau. Pilih jadwal yang cocok, atau buka kelasmu sendiri.</p>
+    <p>Upgrade diri lewat kelas online; Harga & durasi belajar sangat terjangkau. Pilih jadwal yang cocok, atau buka kelasmu sendiri.</p>
     </div>
     <div id="hero-extra"></div>
   </div>
 </div>
 <dialog id="profile" aria-label="Profil pengajar"></dialog>
+<dialog id="pay" aria-labelledby="pay-title"></dialog>
 <main class="wrap" id="app"><p class="muted">Memuat…</p></main>
 <footer class="wrap"><p>Dengan masuk atau mendaftar kelas, kamu menyetujui <a href="/ketentuan/">Ketentuan Layanan</a> dan <a href="/privasi/">Kebijakan Privasi</a> kami.</p></footer>
 <script>import '../../training/app.ts';</script>
@@ -173,8 +174,13 @@
   .buy{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #e6ecf5;padding-top:14px}
   .price{font-size:24px;font-weight:800;letter-spacing:-1px}
   .price span{display:block;font-size:12px;font-weight:600;letter-spacing:0;color:#52637b;margin-top:-6px}
-  .pay{background:#fff8ea;border:1px solid #f6d9a3;border-radius:14px;padding:14px 16px}
-  .pay p{font-size:14px;margin-bottom:10px}
+  #pay{width:min(92vw,440px)}
+  #pay h2{margin-right:36px}
+  #pay .total{font-size:36px;font-weight:800;color:#1e3356;margin:18px 0 12px}
+  #pay .wide{display:flex;justify-content:center;font-size:17px;padding:13px 18px}
+  #pay .hint{font-size:14px;margin:10px 0 0;overflow-wrap:anywhere}
+  #pay .notice{position:static;box-shadow:none}
+  #pay .after{display:grid;justify-items:center;gap:12px;margin-top:20px;padding-top:20px;border-top:1px solid #e6ecf5}
   .people{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:14px}
   .people li,.who{display:flex;align-items:center;gap:10px}
   .tag{display:inline-block;font-size:13px;font-weight:700;padding:3px 12px;border-radius:24px;background:#fff1d6;color:#7a4b00}

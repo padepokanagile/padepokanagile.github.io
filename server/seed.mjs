@@ -54,7 +54,7 @@ const [sekar, bayu, laras, dimas, nadia, yoga, tiara, fajar] = [
 const training = (banner, title, description, price, published = 1) => {
   const id = randomUUID();
   run('insert into trainings (id, title, description, duration_minutes, price_idr, lynk_url, lynk_title, banner_url, is_published, created_at) values (?,?,?,?,?,?,?,?,?,?)',
-    id, title, description + ' [contoh]', 90, price, null, title, '/banners/' + banner + '.svg', published, iso(now));
+    id, title, description + ' [contoh]', 60, price, null, title, '/banners/' + banner + '.svg', published, iso(now));
   return { id, title, price };
 };
 const scrum = training('scrum', 'Scrum Dasar untuk Pemula', 'Kenali peran, acara, dan artefak Scrum lewat simulasi satu Sprint. Cocok untuk yang baru bergabung di tim Scrum.', 75000);
