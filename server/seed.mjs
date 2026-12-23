@@ -10,7 +10,9 @@ db.exec('pragma foreign_keys = on');
 for (const column of ['avatar_url', 'headline', 'bio', 'linkedin_url']) {
   try { db.exec('alter table users add column ' + column + ' text'); } catch { /* kolom sudah ada */ }
 }
-try { db.exec('alter table trainings add column banner_url text'); } catch { /* kolom sudah ada */ }
+for (const column of ['banner_url', 'owner_id']) {
+  try { db.exec('alter table trainings add column ' + column + ' text'); } catch { /* kolom sudah ada */ }
+}
 const run = (sql, ...args) => db.prepare(sql).run(...args);
 const now = new Date();
 const iso = date => date.toISOString();
@@ -51,18 +53,18 @@ const [sekar, bayu, laras, dimas, nadia, yoga, tiara, fajar] = [
 ].map(([name, slug, headline, bio]) => user(name, slug, headline, bio));
 
 // Banner ilustrasi ada di public/banners.
-const training = (banner, title, description, price, published = 1) => {
+const training = (banner, owner, title, description, price, published = 1) => {
   const id = randomUUID();
-  run('insert into trainings (id, title, description, duration_minutes, price_idr, lynk_url, lynk_title, banner_url, is_published, created_at) values (?,?,?,?,?,?,?,?,?,?)',
-    id, title, description + ' [contoh]', 60, price, null, title, '/banners/' + banner + '.svg', published, iso(now));
+  run('insert into trainings (id, title, description, duration_minutes, price_idr, lynk_url, lynk_title, banner_url, is_published, owner_id, created_at) values (?,?,?,?,?,?,?,?,?,?,?)',
+    id, title, description + ' [contoh]', 60, price, null, title, '/banners/' + banner + '.svg', published, owner.id, iso(now));
   return { id, title, price };
 };
-const scrum = training('scrum', 'Scrum Dasar untuk Pemula', 'Kenali peran, acara, dan artefak Scrum lewat simulasi satu Sprint. Cocok untuk yang baru bergabung di tim Scrum.', 75000);
-const kanban = training('kanban', 'Kanban Praktis', 'Bikin papan Kanban untuk pekerjaan timmu sendiri, atur batas WIP, dan baca alur kerja dari papan itu.', 65000);
-const okr = training('okr', 'Menulis OKR yang Terukur', 'Latihan menulis Objective dan Key Result dari target tim yang nyata, lengkap dengan cara meninjaunya tiap minggu.', 85000);
-const story = training('story', 'User Story dan Pemecahan Backlog', 'Pecah fitur besar jadi user story kecil yang bisa selesai dalam satu Sprint, dengan kriteria penerimaan yang jelas.', 70000);
-const retro = training('retro', 'Retrospektif yang Tidak Membosankan', 'Lima format retrospektif yang bisa langsung dipakai, dan cara memastikan hasilnya benar-benar dikerjakan.', 50000);
-training('discovery', 'Product Discovery untuk Product Owner', 'Wawancara pengguna, peta peluang, dan eksperimen kecil sebelum menulis backlog.', 95000, 0);
+const scrum = training('scrum', sekar, 'Scrum Dasar untuk Pemula', 'Kenali peran, acara, dan artefak Scrum lewat simulasi satu Sprint. Cocok untuk yang baru bergabung di tim Scrum.', 75000);
+const kanban = training('kanban', laras, 'Kanban Praktis', 'Bikin papan Kanban untuk pekerjaan timmu sendiri, atur batas WIP, dan baca alur kerja dari papan itu.', 65000);
+const okr = training('okr', bayu, 'Menulis OKR yang Terukur', 'Latihan menulis Objective dan Key Result dari target tim yang nyata, lengkap dengan cara meninjaunya tiap minggu.', 85000);
+const story = training('story', tiara, 'User Story dan Pemecahan Backlog', 'Pecah fitur besar jadi user story kecil yang bisa selesai dalam satu Sprint, dengan kriteria penerimaan yang jelas.', 70000);
+const retro = training('retro', laras, 'Retrospektif yang Tidak Membosankan', 'Lima format retrospektif yang bisa langsung dipakai, dan cara memastikan hasilnya benar-benar dikerjakan.', 50000);
+training('discovery', tiara, 'Product Discovery untuk Product Owner', 'Wawancara pengguna, peta peluang, dan eksperimen kecil sebelum menulis backlog.', 95000, 0);
 
 const kelas = (t, teacher, startsAt, capacity, status, room) => {
   const id = randomUUID();

@@ -31,6 +31,8 @@ for (const column of ['avatar_url', 'headline', 'bio', 'linkedin_url']) {
 }
 try { db.exec('alter table trainings add column banner_url text'); } catch { /* kolom sudah ada */ }
 try { db.exec('alter table trainings add column slug text'); } catch { /* kolom sudah ada */ }
+try { db.exec('alter table trainings add column owner_id text'); } catch { /* kolom sudah ada */ }
+try { db.exec('alter table certificates add column owner_name text'); } catch { /* kolom sudah ada */ }
 try { db.exec('alter table payment_events add column resolved_at text'); } catch { /* kolom sudah ada */ }
 
 const all = (sql, ...args) => db.prepare(sql).all(...args);
@@ -78,6 +80,7 @@ function trainingInput(body) {
     lynk_title: text(body.lynk_title, 'Judul produk Lynk.id', 200) || null,
     banner_url: bannerUrl(body.banner_url),
     is_published: body.is_published ? 1 : 0,
+    owner_id: get('select id from users where id = ?', String(body.owner_id ?? ''))?.id ?? fail(400, 'Pilih Product Owner training ini.'),
   };
 }
 
@@ -90,6 +93,7 @@ const paidCount = classId => get('select count(*) n from orders where class_id =
 
 // Sama dengan set_training_slug di migrasi Supabase, tapi diisi saat dibaca karena seed.mjs menulis langsung ke database.
 function fillSlugs() {
+  run('update trainings set owner_id = (select id from users order by is_admin desc, created_at limit 1) where owner_id is null or owner_id not in (select id from users)');
   for (const t of all('select id, title from trainings where slug is null order by created_at')) {
     const base = t.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80).replace(/-$/, '') || 'training';
     let slug = base;
@@ -97,9 +101,13 @@ function fillSlugs() {
     run('update trainings set slug = ? where id = ?', slug, t.id);
   }
 }
-function trainingPage(slug) {
+function publicTrainings() {
   fillSlugs();
-  const t = get('select id, slug, title, description, duration_minutes, price_idr, banner_url from trainings where slug = ? and is_published = 1', slug);
+  return all('select id, slug, title, description, duration_minutes, price_idr, banner_url, owner_id from trainings where is_published = 1')
+    .map(t => ({ ...t, owner: get('select full_name, avatar_url, headline from users where id = ?', t.owner_id) }));
+}
+function trainingPage(slug) {
+  const t = publicTrainings().find(t => t.slug === slug);
   if (!t) return null;
   const classes = all('select c.id, c.starts_at, c.capacity, c.teacher_id, u.full_name, u.avatar_url, u.headline from classes c join users u on u.id = c.teacher_id where c.training_id = ? and c.status = \'open\' and c.starts_at > ? order by c.starts_at', t.id, now());
   return { ...t, classes: classes.map(({ full_name, avatar_url, headline, ...c }) => ({ ...c, paid: paidCount(c.id), teacher: { full_name, avatar_url, headline } })) };
@@ -110,7 +118,7 @@ function state(user) {
   const admin = !!user?.is_admin;
   const uid = user?.id ?? '';
   const trainings = all(// Peserta dan pengajar tetap melihat training kelasnya walaupun sudah disembunyikan.
-    'select * from trainings t where is_published = 1 or ? or exists (select 1 from classes c left join orders o on o.class_id = c.id where c.training_id = t.id and (c.teacher_id = ? or o.buyer_id = ?)) order by title', admin ? 1 : 0, uid, uid);
+    'select * from trainings t where is_published = 1 or ? or owner_id = ? or exists (select 1 from classes c left join orders o on o.class_id = c.id where c.training_id = t.id and (c.teacher_id = ? or o.buyer_id = ?)) order by title', admin ? 1 : 0, uid, uid, uid);
   const classes = all(
     'select c.*, u.full_name teacher_name, u.avatar_url teacher_avatar, u.headline teacher_headline, u.bio teacher_bio, u.linkedin_url teacher_linkedin from classes c join users u on u.id = c.teacher_id where c.status = \'open\' or c.teacher_id = ? or ? or exists (select 1 from orders o where o.class_id = c.id and o.buyer_id = ?) order by c.starts_at',
     uid, admin ? 1 : 0, uid,
@@ -130,7 +138,7 @@ function state(user) {
     : [];
   const certificates = user ? all('select s.* from certificates s left join classes c on c.id = s.class_id where s.user_id = ? or c.teacher_id = ? or ? order by s.held_at desc', uid, uid, admin ? 1 : 0) : [];
   const reviews = all('select certificate_id, body, status from testimonials order by updated_at').filter(r => certificates.some(s => s.id === r.certificate_id));
-  return { user: user ?? null, trainings, classes, orders, certificates, testimonials: publicTestimonials(), reviews, events, local: true };
+  return { user: user ?? null, trainings, classes, orders, certificates, testimonials: publicTestimonials(), reviews, events, people: admin ? all('select id, full_name from users order by full_name') : [], local: true };
 }
 
 const publicTestimonials = () => all('select t.body, s.recipient_name name, u.avatar_url, u.headline, s.training_title, c.training_id, c.teacher_id, s.teacher_name from testimonials t join certificates s on s.id = t.certificate_id join users u on u.id = s.user_id left join classes c on c.id = s.class_id where t.status = \'approved\' order by t.updated_at desc limit 200');
@@ -144,7 +152,7 @@ function saveTestimonial(certificateId, value, user) {
 }
 // Tiga fungsi ini sama dengan save_attendance, get_certificate, dan get_profile di migrasi Supabase.
 function saveAttendance(classId, rows, user) {
-  const c = get('select c.*, t.title, t.duration_minutes, u.full_name teacher_name from classes c join trainings t on t.id = c.training_id join users u on u.id = c.teacher_id where c.id = ?', classId);
+  const c = get('select c.*, t.title, t.duration_minutes, u.full_name teacher_name, case when t.owner_id <> c.teacher_id then w.full_name end owner_name from classes c join trainings t on t.id = c.training_id join users u on u.id = c.teacher_id left join users w on w.id = t.owner_id where c.id = ?', classId);
   if (!c || !(c.teacher_id === user.id || user.is_admin)) fail(403, 'Hanya pengajar kelas ini yang boleh mencatat kehadiran.');
   if (c.status !== 'open' || new Date(c.starts_at) > new Date()) fail(400, 'Kehadiran bisa dicatat setelah kelas dimulai.');
   if (!Array.isArray(rows)) fail(400, 'Daftar kehadiran tidak valid.');
@@ -152,8 +160,8 @@ function saveAttendance(classId, rows, user) {
   for (const r of list) {
     if (!r.attended) { run('delete from certificates where class_id = ? and user_id = ?', c.id, r.id); continue; }
     const buyer = get('select u.full_name from orders o join users u on u.id = o.buyer_id where o.class_id = ? and o.buyer_id = ? and o.status = \'paid\'', c.id, r.id);
-    if (buyer) run('insert into certificates (id, serial_no, class_id, user_id, recipient_name, training_title, duration_minutes, held_at, teacher_name, comment, issued_at) values (?,(select coalesce(max(serial_no), 0) + 1 from certificates),?,?,?,?,?,?,?,?,?) on conflict (class_id, user_id) do update set comment = excluded.comment',
-      randomUUID(), c.id, r.id, buyer.full_name.trim() || 'Peserta', c.title, c.duration_minutes, c.starts_at, c.teacher_name, r.comment, now());
+    if (buyer) run('insert into certificates (id, serial_no, class_id, user_id, recipient_name, training_title, duration_minutes, held_at, teacher_name, owner_name, comment, issued_at) values (?,(select coalesce(max(serial_no), 0) + 1 from certificates),?,?,?,?,?,?,?,?,?,?) on conflict (class_id, user_id) do update set comment = excluded.comment',
+      randomUUID(), c.id, r.id, buyer.full_name.trim() || 'Peserta', c.title, c.duration_minutes, c.starts_at, c.teacher_name, c.owner_name, r.comment, now());
   }
   return { ok: true };
 }
@@ -166,7 +174,7 @@ function publicCertificate(id) {
 function publicProfile(id) {
   const p = get('select full_name, avatar_url, headline, bio, linkedin_url from users where id = ?', id);
   const certificates = all('select id, training_title, held_at, teacher_name from certificates where user_id = ? and is_hidden = 0 order by held_at desc', id);
-  if (!p || (!certificates.length && !get('select 1 ok from classes where teacher_id = ? and status = \'open\'', id))) return null;
+  if (!p || (!certificates.length && !get('select 1 ok from classes where teacher_id = ? and status = \'open\'', id) && !get('select 1 ok from trainings where owner_id = ? and is_published = 1', id))) return null;
   return { ...p, certificates };
 }
 
@@ -255,23 +263,27 @@ function route(method, path, body, user, headers) {
     return { ok: true };
   }
 
-  if (resource === 'trainings' && method === 'GET' && !id) { fillSlugs(); return all('select id, slug, title, description, duration_minutes, price_idr, banner_url from trainings where is_published = 1'); }
+  if (resource === 'trainings' && method === 'GET' && !id) return publicTrainings();
   if (resource === 'trainings' && method === 'GET' && id) return trainingPage(id);
   if (resource === 'trainings' && method === 'POST' && !id) {
     needAdmin();
-    const t = trainingInput(body);
+    const t = trainingInput({ owner_id: user.id, ...body });
     uniqueLynkTitle(t.lynk_title);
-    run('insert into trainings (id, title, description, duration_minutes, price_idr, lynk_url, lynk_title, banner_url, is_published, created_at) values (?,?,?,?,?,?,?,?,?,?)',
-      randomUUID(), t.title, t.description, t.duration_minutes, t.price_idr, t.lynk_url, t.lynk_title, t.banner_url, t.is_published, now());
+    run('insert into trainings (id, title, description, duration_minutes, price_idr, lynk_url, lynk_title, banner_url, is_published, owner_id, created_at) values (?,?,?,?,?,?,?,?,?,?,?)',
+      randomUUID(), t.title, t.description, t.duration_minutes, t.price_idr, t.lynk_url, t.lynk_title, t.banner_url, t.is_published, t.owner_id, now());
     return { ok: true };
   }
   if (resource === 'trainings' && method === 'PATCH' && id) {
-    needAdmin();
+    needUser();
     const old = get('select * from trainings where id = ?', id) ?? fail(404, 'Training tidak ditemukan.');
+    if (!user.is_admin) {
+      if (old.owner_id !== user.id) fail(403, 'Hanya admin dan Product Owner training ini yang boleh mengubahnya.');
+      if (Object.keys(body).some(key => !['title', 'description', 'duration_minutes', 'banner_url'].includes(key))) fail(403, 'Product Owner hanya bisa mengubah judul, deskripsi, durasi, dan banner.');
+    }
     const t = trainingInput({ ...old, ...body });
     uniqueLynkTitle(t.lynk_title, id);
-    run('update trainings set title = ?, description = ?, duration_minutes = ?, price_idr = ?, lynk_url = ?, lynk_title = ?, banner_url = ?, is_published = ? where id = ?',
-      t.title, t.description, t.duration_minutes, t.price_idr, t.lynk_url, t.lynk_title, t.banner_url, t.is_published, id);
+    run('update trainings set title = ?, description = ?, duration_minutes = ?, price_idr = ?, lynk_url = ?, lynk_title = ?, banner_url = ?, is_published = ?, owner_id = ? where id = ?',
+      t.title, t.description, t.duration_minutes, t.price_idr, t.lynk_url, t.lynk_title, t.banner_url, t.is_published, t.owner_id, id);
     return { ok: true };
   }
 

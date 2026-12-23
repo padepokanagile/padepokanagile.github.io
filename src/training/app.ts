@@ -22,7 +22,7 @@ let filter = '';
 let day = ''; // tanggal terpilih di kalender, YYYY-MM-DD (WIB)
 let month = ''; // bulan yang tampil di kalender, YYYY-MM
 let busy = false; // mencegah klik ganda mengirim permintaan dua kali
-let mine: 'ikuti' | 'riwayat' | 'ajar' | 'profil' = 'ikuti';
+let mine: 'ikuti' | 'riwayat' | 'ajar' | 'training' | 'profil' = 'ikuti';
 
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 // Tautan berasal dari isian pengguna, jadi hanya https yang boleh menjadi href.
@@ -293,6 +293,19 @@ function myCertificates() {
     </tr>`).join('')}</table>` : '<p class="empty">Belum ada. Sertifikat terbit setelah pengajar mencatat kehadiranmu.</p>'}`;
 }
 
+// Training yang isinya menjadi tanggung jawab pengguna sebagai Product Owner.
+function viewOwned(owned: Training[]) {
+  const t = owned.find(t => t.id === editing);
+  return `<h2>Training yang saya pegang</h2>
+    <p class="muted">Kamu Product Owner training ini, jadi kamu bertanggung jawab atas isinya. Harga dan penayangannya diatur admin.</p>
+    <table>${owned.map(t => `<tr>
+      <td><div class="who" style="--c:${accent(t.id)}">${banner(t)}<div><b>${esc(t.title)}</b><br><span class="muted">${t.duration_minutes} menit</span></div></div></td>
+      <td><span class="tag ${t.is_published ? 'open' : 'cancelled'}">${t.is_published ? 'Tampil' : 'Draf'}</span></td>
+      <td><div class="row"><button class="btn ghost" data-do="edit" data-id="${t.id}">Ubah isi</button>${t.is_published ? `<a class="textlink" href="/kelas/${esc(t.slug)}/" target="_blank" rel="noopener">Lihat halaman</a>` : ''}</div></td>
+    </tr>`).join('')}</table>
+    ${t ? trainingForm(t) : ''}`;
+}
+
 function viewMine() {
   const user = state!.user;
   if (!user) return '<h2>Kelas saya</h2><p class="empty">Masuk dulu untuk melihat kelas yang kamu ikuti dan membuka kelas baru.</p>';
@@ -302,9 +315,12 @@ function viewMine() {
   const past = mineClasses.filter(c => finished(c) && c.status === 'open' && myOrder(c.id)?.status === 'paid').reverse();
   const teaching = state!.classes.filter(c => c.teacher_id === user.id);
   const published = state!.trainings.filter(t => t.is_published);
-  const subtabs = [['ikuti', 'Saya ikuti', joined.length], ['riwayat', 'Riwayat', past.length], ['ajar', 'Saya ajar', teaching.length], ['profil', 'Profil saya', 0]] as const;
+  const owned = state!.trainings.filter(t => t.owner_id === user.id);
+  if (mine === 'training' && !owned.length) mine = 'ikuti';
+  const subtabs = [['ikuti', 'Saya ikuti', joined.length], ['riwayat', 'Riwayat', past.length], ['ajar', 'Saya ajar', teaching.length], ...(owned.length ? [['training', 'Training saya', owned.length] as const] : []), ['profil', 'Profil saya', 0]] as const;
   const nav = `<nav class="subtabs" aria-label="Kelas saya">${subtabs.map(([id, label, count]) => `<button data-do="mine" data-id="${id}" ${mine === id ? 'aria-current="page"' : ''}>${label}${count ? ` <i>${count}</i>` : ''}</button>`).join('')}</nav>`;
   if (mine === 'profil') return nav + myCertificates() + profileForm();
+  if (mine === 'training') return nav + viewOwned(owned);
   if (mine === 'riwayat') return `${nav}<h2>Kelas yang sudah selesai</h2>
     ${past.length ? `<div class="grid">${past.map(pastCard).join('')}</div>` : '<p class="empty">Belum ada. Kelas yang kamu ikuti pindah ke sini setelah selesai.</p>'}`;
   if (mine === 'ikuti') return `${nav}<h2>Kelas yang saya ikuti</h2>
@@ -344,6 +360,26 @@ function waiting() {
 
 const pendingReviews = () => state!.reviews.filter(r => r.status === 'pending');
 
+// Formulir lengkap untuk admin; Product Owner hanya mendapat isian kontennya.
+function trainingForm(t?: Training) {
+  const admin = !!state!.user!.is_admin;
+  return `<h2 id="form-training">${t ? 'Ubah training' : 'Buat training'}</h2>
+    <form class="form panel" data-form="training" data-key="${t?.id ?? ''}">
+      <label>Judul<input name="title" required maxlength="200" value="${esc(t?.title)}"></label>
+      <label>Deskripsi<textarea name="description" rows="3">${esc(t?.description)}</textarea></label>
+      <div id="banner-input"></div>
+      <label>Durasi (menit)<input type="number" name="duration_minutes" min="1" required value="${t?.duration_minutes ?? 60}"></label>
+      ${admin ? `<label>Harga (Rp)<input type="number" name="price_idr" min="1" required value="${t?.price_idr ?? 75000}"></label>
+      <label>Tautan checkout Lynk.id<input type="url" name="lynk_url" placeholder="https://lynk.id/.../checkout" value="${esc(t?.lynk_url)}"></label>
+      <label>Judul produk di Lynk.id<input name="lynk_title" maxlength="200" value="${esc(t?.lynk_title)}"></label>
+      <p class="muted">Pakai tautan halaman checkout produknya, karena kode pesanan dititipkan di sana. Harga di Lynk.id jangan lebih rendah dari harga di sini. Judul produk harus sama persis: judul dan email pembeli jadi cadangan kalau pembayaran datang tanpa kode pesanan.</p>
+      <label>Product Owner<select name="owner_id" required>${state!.people.map(p => `<option value="${p.id}" ${p.id === (t?.owner_id ?? state!.user!.id) ? 'selected' : ''}>${esc(p.full_name)}</option>`).join('')}</select></label>
+      <p class="muted">Product Owner bertanggung jawab atas isi training, dan bisa mengubah judul, deskripsi, durasi, dan bannernya. Namanya tampil di halaman training dan di sertifikat. Orangnya harus sudah pernah masuk ke situs ini.</p>
+      <label class="check"><input type="checkbox" name="is_published" ${t?.is_published ? 'checked' : ''}> Tampilkan ke publik</label>` : ''}
+      <div class="row"><button class="btn gold">${t ? 'Simpan perubahan' : 'Buat training'}</button>${t ? '<button type="button" class="btn ghost" data-do="edit" data-id="">Batal</button>' : ''}</div>
+    </form>`;
+}
+
 function viewAdmin() {
   const t = editing ? training(editing) : undefined;
   const { pendingClasses, pendingOrders } = waiting();
@@ -370,22 +406,10 @@ function viewAdmin() {
       <td class="muted">${when(e.created_at)}</td>
       <td><button class="btn ghost" data-do="resolve" data-id="${e.id}">Sudah ditangani</button></td>
     </tr>`).join('')}</table>` : ''}
-    <h2 id="form-training">${t ? 'Ubah training' : 'Buat training'}</h2>
-    <form class="form panel" data-form="training" data-key="${t?.id ?? ''}">
-      <label>Judul<input name="title" required maxlength="200" value="${esc(t?.title)}"></label>
-      <label>Deskripsi<textarea name="description" rows="3">${esc(t?.description)}</textarea></label>
-      <div id="banner-input"></div>
-      <label>Durasi (menit)<input type="number" name="duration_minutes" min="1" required value="${t?.duration_minutes ?? 60}"></label>
-      <label>Harga (Rp)<input type="number" name="price_idr" min="1" required value="${t?.price_idr ?? 75000}"></label>
-      <label>Tautan checkout Lynk.id<input type="url" name="lynk_url" placeholder="https://lynk.id/.../checkout" value="${esc(t?.lynk_url)}"></label>
-      <label>Judul produk di Lynk.id<input name="lynk_title" maxlength="200" value="${esc(t?.lynk_title)}"></label>
-      <p class="muted">Pakai tautan halaman checkout produknya, karena kode pesanan dititipkan di sana. Harga di Lynk.id jangan lebih rendah dari harga di sini. Judul produk harus sama persis: judul dan email pembeli jadi cadangan kalau pembayaran datang tanpa kode pesanan.</p>
-      <label class="check"><input type="checkbox" name="is_published" ${t?.is_published ? 'checked' : ''}> Tampilkan ke publik</label>
-      <div class="row"><button class="btn gold">${t ? 'Simpan perubahan' : 'Buat training'}</button>${t ? '<button type="button" class="btn ghost" data-do="edit" data-id="">Batal</button>' : ''}</div>
-    </form>
+    ${trainingForm(t)}
     <h2>Daftar training</h2>
     ${state!.trainings.length ? `<table><tr><th>Judul</th><th>Harga</th><th>Status</th><th></th></tr>${state!.trainings.map(t => `<tr>
-      <td><div class="who" style="--c:${accent(t.id)}">${banner(t)}<div><b>${esc(t.title)}</b><br><span class="muted">${t.duration_minutes} menit${t.lynk_url ? '' : ' · tautan Lynk.id belum diisi'}${t.banner_url ? '' : ' · banner belum diisi'}</span></div></div></td>
+      <td><div class="who" style="--c:${accent(t.id)}">${banner(t)}<div><b>${esc(t.title)}</b><br><span class="muted">${t.duration_minutes} menit · PO ${esc(state!.people.find(p => p.id === t.owner_id)?.full_name)}${t.lynk_url ? '' : ' · tautan Lynk.id belum diisi'}${t.banner_url ? '' : ' · banner belum diisi'}</span></div></div></td>
       <td>${rupiah(t.price_idr)}</td><td><span class="tag ${t.is_published ? 'open' : 'cancelled'}">${t.is_published ? 'Tampil' : 'Draf'}</span></td>
       <td><div class="row"><button class="btn ghost" data-do="edit" data-id="${t.id}">Ubah</button><button class="btn ghost" data-do="publish" data-id="${t.id}">${t.is_published ? 'Sembunyikan' : 'Tampilkan'}</button>${t.is_published ? `<a class="textlink" href="/kelas/${esc(t.slug)}/" target="_blank" rel="noopener">Lihat halaman</a>` : ''}</div></td>
     </tr>`).join('')}</table>` : '<p class="empty">Belum ada training.</p>'}`;
@@ -548,7 +572,7 @@ document.addEventListener('submit', event => {
     // Isian datetime-local dibaca sebagai WIB, di mana pun perangkat penggunanya berada.
     act(() => backend.createClass({ ...values, capacity: Number(values.capacity), starts_at: new Date(values.starts_at + ':00+07:00').toISOString() }), 'Kelas diajukan. Menunggu persetujuan admin.', form);
   } else if (form.dataset.form === 'training') {
-    const input: Record<string, unknown> = { ...values, duration_minutes: Number(values.duration_minutes), price_idr: Number(values.price_idr), is_published: 'is_published' in values };
+    const input: Record<string, unknown> = { ...values, duration_minutes: Number(values.duration_minutes), ...(state?.user?.is_admin ? { price_idr: Number(values.price_idr), is_published: 'is_published' in values } : {}) };
     const id = editing;
     act(async () => {
       const image = await bannerInput?.value();

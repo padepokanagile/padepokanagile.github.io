@@ -6,16 +6,18 @@ import type { Testimonial, TrainingPage } from './types';
 export const summary = (description: string) => description.replace(/\s*\[contoh\]$/, '').trim();
 const rupiah = (n: number) => 'Rp' + n.toLocaleString('id-ID');
 
+const photo = (src: string | null, size: number) => /^(https:\/\/|\/avatars\/)/.test(src ?? '') ? `<img class="avatar" width="${size}" height="${size}" src="${esc(src)}" alt="" referrerpolicy="no-referrer">` : '';
+
 // `schedule` diletakkan tepat di bawah harga, supaya tombol belinya langsung terlihat.
 export function trainingIntro(t: Omit<TrainingPage, 'classes'>, schedule: string) {
   const banner = /^(https:\/\/|\/banners\/|data:image\/jpeg;base64,)/.test(t.banner_url ?? '') ? `<img class="cover" src="${esc(t.banner_url)}" alt="" referrerpolicy="no-referrer">` : '';
   return `${banner}<h1>${esc(t.title)}</h1>
     <p class="facts"><b>${rupiah(t.price_idr)}</b> per orang · ${t.duration_minutes} menit · online</p>
     ${schedule}
-    ${summary(t.description) ? `<h2>Tentang kelas ini</h2><p class="bio">${esc(summary(t.description))}</p>` : ''}`;
+    ${summary(t.description) ? `<h2>Tentang kelas ini</h2><p class="bio">${esc(summary(t.description))}</p>` : ''}
+    <a class="teacher" href="/profil/?id=${esc(t.owner_id)}">${photo(t.owner.avatar_url, 40)}<span>${esc(t.owner.full_name)}<small>Product Owner, penanggung jawab isi training ini</small></span></a>`;
 }
 
-const photo = (src: string | null, size: number) => /^(https:\/\/|\/avatars\/)/.test(src ?? '') ? `<img class="avatar" width="${size}" height="${size}" src="${esc(src)}" alt="" referrerpolicy="no-referrer">` : '';
 const when = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
 
 function schedule(t: TrainingPage) {

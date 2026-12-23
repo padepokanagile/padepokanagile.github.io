@@ -22,6 +22,7 @@ Butuh Node 24 atau lebih baru (backend memakai `node:sqlite`).
 6. **Sertifikat** dibuka di `/sertifikat/?id=...` dan bisa diunduh sebagai PDF (dibuat di browser). Isinya disalin saat terbit. **Profil publik** di `/profil/?id=...` menampilkan sertifikat pemiliknya, kecuali yang disembunyikan.
 7. **Testimoni** ditulis peserta yang hadir di Kelas saya > Riwayat, disetujui di tab Admin, lalu tampil di beranda, halaman kelas, dan profil pengajar.
 8. **Halaman tiap training** ada di `/kelas/<slug>/`, dibuat saat build dari database dan dibangun ulang tiap jam oleh GitHub Actions. Training yang baru terbit langsung bisa dibuka lewat `404.astro`; pratinjau tautannya menyusul setelah build berikutnya. Slug tidak berubah saat judul diubah.
+9. **Product Owner** dipilih admin untuk tiap training, dari orang yang sudah pernah masuk. Ia bisa mengubah judul, deskripsi, durasi, dan banner di Kelas saya > Training saya. Sertifikat memuat tiga nama: Harindra (`HEAD_SIGNER` di `certificate.ts`), Product Owner, dan pengajar; atau dua kalau Product Owner juga pengajarnya.
 
 ### Pembayaran Lynk.id
 

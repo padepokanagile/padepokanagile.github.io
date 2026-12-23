@@ -41,6 +41,8 @@ export async function getState(): Promise<State> {
   const events = profile?.is_admin
     ? await need(db.from('payment_events').select('id, email, item_titles, grand_total, ref_id, created_at').is('matched_order_id', null).is('resolved_at', null).order('created_at', { ascending: false }))
     : [];
+  // Calon Product Owner, untuk pilihan di formulir training.
+  const people = profile?.is_admin ? await need(db.from('profiles').select('id, full_name').order('full_name')) : [];
   const paid = new Map((counts as any[]).map(row => [row.class_id, Number(row.paid)]));
   const room = new Map((rooms as any[]).map(row => [row.class_id, row.meeting_url]));
   return {
@@ -55,6 +57,7 @@ export async function getState(): Promise<State> {
     testimonials: testimonials as any[],
     reviews: reviews as any[],
     events: events as any[],
+    people: people as any[],
     local: false,
   };
 }

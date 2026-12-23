@@ -69,6 +69,13 @@ function qr(url: string, x: number, y: number, size: number) {
   return `<svg x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><path d="${path}" fill="${NAVY}"/></svg>`;
 }
 
+// Penanda tangan tetap di setiap sertifikat.
+const HEAD_SIGNER = 'Harindra W Pradhana', HEAD_ROLE = 'Padepokan Agile';
+// Tiga nama, atau dua kalau Product Owner training juga pengajar kelasnya (owner_name kosong).
+export function signers(c: PublicCertificate): [name: string, role: string][] {
+  return [[HEAD_SIGNER, HEAD_ROLE], ...(c.owner_name ? [[c.owner_name, 'Product Owner'], [c.teacher_name, 'Fasilitator']] : [[c.teacher_name, 'Product Owner & Fasilitator']]) as [string, string][]];
+}
+
 export async function certificateSvg(c: PublicCertificate, url: string): Promise<string> {
   const [css, mark] = await Promise.all([loadFonts(), loadLogo()]);
   const text = (y: number, size: number, value: string, color: string, font = BODY, weight = 400, x = LEFT, more = '') =>
@@ -77,7 +84,16 @@ export async function certificateSvg(c: PublicCertificate, url: string): Promise
   if (name.lines.length > 1) name = fit(c.recipient_name, 27, 12, TEXT, 2, '700 ' + HEAD);
   const title = fit('Telah mengikuti Kelas ' + c.training_title, 27, 17, TEXT, 2, '600 ' + HEAD);
   const comment = c.comment ? fit(`“${c.comment.trim()}”`, 18, 15, TEXT, 4) : null;
-  const teacher = fit(c.teacher_name, 17, 11, 440, 1, '700 ' + HEAD);
+  const people = signers(c);
+  const gap = 24, column = Math.min(290, (741 - gap * (people.length - 1)) / people.length);
+  const signatures = people.map(([who, role], i) => {
+    const x = 193 + i * (column + (people.length === 2 ? 60 : gap));
+    let label = fit(who, 17, 14, column, 1, '700 ' + HEAD);
+    if (label.lines.length > 1) label = fit(who, 14, 9, column, 2, '700 ' + HEAD);
+    const last = 667 + (label.lines.length - 1) * (label.size + 3);
+    return `<path d="M${x} 641h${column}" stroke="${NAVY}" stroke-width="2"/>` + label.lines.map((line, n) => text(667 + n * (label.size + 3), label.size, line, NAVY, HEAD, 700, x)).join('')
+      + text(last + 24, 16, role, BLUE, BODY, 400, x);
+  }).join('');
 
   let y = 337;
   const middle: string[] = [];
@@ -105,9 +121,7 @@ export async function certificateSvg(c: PublicCertificate, url: string): Promise
     ${name.lines.map((line, i) => text(266 - (name.lines.length - 1 - i) * (name.size + 3), name.size, line, NAVY, HEAD, 700)).join('')}
     <path d="M193 290h741" stroke="${NAVY}" stroke-width="2"/>
     ${middle.join('')}
-    <path d="M193 641h290" stroke="${NAVY}" stroke-width="2"/>
-    ${text(667, teacher.size, teacher.lines.join(' '), NAVY, HEAD, 700, 193)}
-    ${text(692, 16.5, 'Fasilitator', BLUE, BODY, 400, 193)}
+    ${signatures}
     ${text(740, 13.2, 'Sertifikat partisipasi ini menyatakan kehadiran dan keikutsertaan, bukan sertifikasi kompetensi.', '#5a6b87')}
     ${qr(url, 945, 587, 145)}
     <rect y="762" width="${W}" height="32" fill="${NAVY}"/>

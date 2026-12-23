@@ -17,7 +17,7 @@ export const getProfile = (id: string) => read<PublicProfile>('get_profile', '/p
 export const getTestimonials = async () => await read<Testimonial[]>('get_testimonials', '/testimonials') ?? [];
 
 const local = (api ?? 'http://localhost:8787').replace(/\/$/, '');
-const fields = 'id,slug,title,description,duration_minutes,price_idr,banner_url';
+const fields = 'id,slug,title,description,duration_minutes,price_idr,banner_url,owner_id,owner:profiles!owner_id(full_name,avatar_url,headline)';
 async function json(address: string, init: RequestInit = {}) {
   const response = await fetch(address, { ...init, headers: url ? { apikey: key, ...init.headers } : init.headers });
   if (!response.ok) throw new Error(address + ': ' + response.status);
