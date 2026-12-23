@@ -54,8 +54,9 @@ const httpsUrl = (value, label, required) => {
   return s;
 };
 
-// Banner training: tautan https, atau gambar bawaan situs di /banners/.
+// Banner training: gambar yang diunggah (di lokal disimpan sebagai data URL), tautan https, atau gambar bawaan situs di /banners/.
 const bannerUrl = value => {
+  if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value ?? '')) return value;
   const s = text(value, 'Gambar banner', 500);
   if (!s) return null;
   if (!/^(https:\/\/\S+|\/banners\/[\w.-]+)$/i.test(s)) fail(400, 'Gambar banner harus berupa tautan https://');
@@ -299,7 +300,7 @@ createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(204, {});
   try {
     let raw = '';
-    for await (const chunk of req) { raw += chunk; if (raw.length > 100_000) fail(413, 'Kiriman terlalu besar.'); }
+    for await (const chunk of req) { raw += chunk; if (raw.length > 3_000_000) fail(413, 'Kiriman terlalu besar.'); }
     let body = {};
     if (raw) { try { body = JSON.parse(raw); } catch { fail(400, 'JSON tidak valid.'); } }
     const token = (req.headers.authorization ?? '').replace(/^Bearer /, '');

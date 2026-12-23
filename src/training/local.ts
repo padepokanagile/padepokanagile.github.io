@@ -41,3 +41,11 @@ export const cancelOrder = (id: string) => call('DELETE', '/orders/' + id);
 export const resolveEvent = (id: string) => call('POST', '/events/' + id + '/resolve');
 export const markPaid = (id: string) => call('POST', '/orders/' + id + '/paid');
 export const simulatePayment = (id: string) => call<{ matched?: string[] }>('POST', '/orders/' + id + '/simulate-payment', {});
+// Di lokal tidak ada penyimpanan berkas: gambarnya ikut tersimpan di database.
+export const uploadBanner = (image: Blob) => new Promise<string>((done, failed) => {
+  const reader = new FileReader();
+  reader.onload = () => done(String(reader.result));
+  reader.onerror = () => failed(new Error('Gambar banner gagal dibaca.'));
+  reader.readAsDataURL(image);
+});
+export const removeBanner = async (_url: string) => {};

@@ -89,3 +89,18 @@ export const cancelOrder = (id: string) => changed(db.from('orders').delete().eq
 export const markPaid = (id: string) => changed(db.from('orders').update({ status: 'paid', paid_at: new Date().toISOString() }).eq('id', id).select('id'));
 export const resolveEvent = (id: string) => changed(db.from('payment_events').update({ resolved_at: new Date().toISOString() }).eq('id', id).select('id'));
 export const simulatePayment = async (_id: string): Promise<{ matched?: string[] }> => { throw new Error('Simulasi hanya ada di backend lokal.'); };
+
+// Banner disimpan di bucket publik "banners"; hanya admin yang boleh mengunggah dan menghapus.
+export async function uploadBanner(image: Blob): Promise<string> {
+  const bucket = db.storage.from('banners');
+  const { data, error } = await bucket.upload(crypto.randomUUID() + '.jpg', image, { contentType: 'image/jpeg', cacheControl: '31536000' });
+  if (error) { console.error(error); throw new Error('Gambar banner gagal diunggah. Coba lagi sebentar lagi.'); }
+  return bucket.getPublicUrl(data.path).data.publicUrl;
+}
+// Berkas yang tertinggal tidak mengganggu, jadi kegagalan di sini hanya dicatat.
+export async function removeBanner(url: string) {
+  const name = url.split('/storage/v1/object/public/banners/')[1];
+  if (!name) return;
+  const { error } = await db.storage.from('banners').remove([name]);
+  if (error) console.error(error);
+}

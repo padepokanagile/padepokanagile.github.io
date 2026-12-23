@@ -3,6 +3,7 @@ import clockIcon from 'bootstrap-icons/icons/clock.svg?raw';
 import videoIcon from 'bootstrap-icons/icons/camera-video.svg?raw';
 import linkedinIcon from 'bootstrap-icons/icons/linkedin.svg?raw';
 import * as backend from './backend';
+import { bannerField, type BannerField } from './banner-field';
 import type { Class, Order, State, Training } from './types';
 
 const root = document.getElementById('app')!;
@@ -13,6 +14,7 @@ let state: State | null = null;
 let tab = location.hash.slice(1) || 'jadwal';
 let notice: { text: string; bad?: boolean } | null = null;
 let editing: string | null = null;
+let bannerInput: BannerField | null = null; // dipertahankan saat halaman digambar ulang, supaya gambar pilihan tidak hilang
 let filter = '';
 let day = ''; // tanggal terpilih di kalender, YYYY-MM-DD (WIB)
 let month = ''; // bulan yang tampil di kalender, YYYY-MM
@@ -44,7 +46,7 @@ function face(name: string, url: string | null | undefined, size = 44) {
 
 // Banner training: gambarnya kalau ada, kalau tidak corak dengan warna aksen training itu.
 function banner(t: Training) {
-  if (t.banner_url && /^(https:\/\/|\/banners\/)/.test(t.banner_url)) return `<div class="banner"><img src="${esc(t.banner_url)}" alt="" loading="lazy" referrerpolicy="no-referrer"></div>`;
+  if (t.banner_url && /^(https:\/\/|\/banners\/|data:image\/jpeg;base64,)/.test(t.banner_url)) return `<div class="banner"><img src="${esc(t.banner_url)}" alt="" loading="lazy" referrerpolicy="no-referrer"></div>`;
   return `<div class="banner auto" aria-hidden="true"><span>${esc(t.title.trim()[0]?.toUpperCase())}</span></div>`;
 }
 
@@ -292,8 +294,7 @@ function viewAdmin() {
     <form class="form panel" data-form="training" data-key="${t?.id ?? ''}">
       <label>Judul<input name="title" required maxlength="200" value="${esc(t?.title)}"></label>
       <label>Deskripsi<textarea name="description" rows="3">${esc(t?.description)}</textarea></label>
-      <label>Gambar banner (tautan)<input name="banner_url" maxlength="500" placeholder="https://..." pattern="(https://|/banners/).*" value="${esc(t?.banner_url)}"></label>
-      <p class="muted">Gambar mendatar, rasio 5:2 (misalnya 1200 × 480). Kalau dikosongkan, training memakai corak berwarna sebagai gantinya.</p>
+      <div id="banner-input"></div>
       <label>Durasi (menit)<input type="number" name="duration_minutes" min="1" required value="${t?.duration_minutes ?? 90}"></label>
       <label>Harga (Rp)<input type="number" name="price_idr" min="1" required value="${t?.price_idr ?? 75000}"></label>
       <label>Tautan checkout Lynk.id<input type="url" name="lynk_url" placeholder="https://lynk.id/.../checkout" value="${esc(t?.lynk_url)}"></label>
@@ -355,6 +356,11 @@ function render() {
   draw(`<nav class="tabs">${tabs.map(([id, label]) => `<button data-do="tab" data-id="${id}" ${tab === id ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</nav>
     ${notice ? `<p class="notice ${notice.bad ? 'bad' : ''}" role="status">${esc(notice.text)}</p>` : ''}
     ${tab === 'masuk' && !user ? login : tab === 'admin' ? viewAdmin() : tab === 'saya' ? viewMine() : viewSchedule()}`);
+  const slot = document.getElementById('banner-input');
+  const key = editing ?? '';
+  if (!slot) bannerInput = null;
+  else if (bannerInput?.key !== key) bannerInput = bannerField(key, training(key)?.banner_url ?? null);
+  if (slot) slot.append(bannerInput!.element);
 }
 
 async function refresh() {
@@ -442,9 +448,23 @@ document.addEventListener('submit', event => {
     // Isian datetime-local dibaca sebagai WIB, di mana pun perangkat penggunanya berada.
     act(() => backend.createClass({ ...values, capacity: Number(values.capacity), starts_at: new Date(values.starts_at + ':00+07:00').toISOString() }), 'Kelas diajukan. Menunggu persetujuan admin.', form);
   } else if (form.dataset.form === 'training') {
-    const input = { ...values, duration_minutes: Number(values.duration_minutes), price_idr: Number(values.price_idr), is_published: 'is_published' in values };
+    const input: Record<string, unknown> = { ...values, duration_minutes: Number(values.duration_minutes), price_idr: Number(values.price_idr), is_published: 'is_published' in values };
     const id = editing;
-    act(async () => { await (id ? backend.updateTraining(id, input) : backend.createTraining(input)); editing = null; }, id ? 'Training diperbarui.' : 'Training dibuat.', form);
+    act(async () => {
+      const image = await bannerInput?.value();
+      const old = id ? training(id)?.banner_url : null;
+      const uploaded = image ? await backend.uploadBanner(image) : null;
+      if (image !== undefined) input.banner_url = uploaded;
+      try {
+        await (id ? backend.updateTraining(id, input) : backend.createTraining(input));
+      } catch (error) {
+        if (uploaded) await backend.removeBanner(uploaded);
+        throw error;
+      }
+      if (image !== undefined && old) await backend.removeBanner(old);
+      editing = null;
+      bannerInput = null;
+    }, id ? 'Training diperbarui.' : 'Training dibuat.', form);
   }
 });
 
