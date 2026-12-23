@@ -20,6 +20,7 @@ db.exec([
   'create table if not exists classes (id text primary key, training_id text not null references trainings(id) on delete cascade, teacher_id text not null references users(id), starts_at text not null, capacity integer not null default 20, meeting_url text not null, status text not null default \'pending\', created_at text not null)',
   'create table if not exists orders (id text primary key, class_id text not null references classes(id) on delete cascade, buyer_id text not null references users(id), buyer_email text not null, amount_idr integer not null, status text not null default \'pending\', lynk_ref_id text, paid_at text, created_at text not null, unique (class_id, buyer_id))',
   'create table if not exists certificates (id text primary key, serial_no integer not null, class_id text references classes(id) on delete set null, user_id text not null references users(id) on delete cascade, recipient_name text not null, training_title text not null, duration_minutes integer not null, held_at text not null, teacher_name text not null, comment text, is_hidden integer not null default 0, issued_at text not null, unique (class_id, user_id))',
+  'create table if not exists testimonials (certificate_id text primary key references certificates(id) on delete cascade, body text not null, status text not null default \'pending\', updated_at text not null)',
   'create table if not exists payment_events (id text primary key, message_id text not null unique, ref_id text, email text, item_titles text not null, grand_total integer, payload text not null, matched_order_id text, created_at text not null)',
 ].join(';'));
 
@@ -109,9 +110,19 @@ function state(user) {
         .map(e => ({ ...e, item_titles: JSON.parse(e.item_titles) }))
     : [];
   const certificates = user ? all('select s.* from certificates s left join classes c on c.id = s.class_id where s.user_id = ? or c.teacher_id = ? or ? order by s.held_at desc', uid, uid, admin ? 1 : 0) : [];
-  return { user: user ?? null, trainings, classes, orders, certificates, events, local: true };
+  const reviews = all('select certificate_id, body, status from testimonials order by updated_at').filter(r => certificates.some(s => s.id === r.certificate_id));
+  return { user: user ?? null, trainings, classes, orders, certificates, testimonials: publicTestimonials(), reviews, events, local: true };
 }
 
+const publicTestimonials = () => all('select t.body, s.recipient_name name, u.avatar_url, u.headline, s.training_title, c.teacher_id, s.teacher_name from testimonials t join certificates s on s.id = t.certificate_id join users u on u.id = s.user_id left join classes c on c.id = s.class_id where t.status = \'approved\' order by t.updated_at desc limit 200');
+// Sama dengan save_testimonial: isi kosong berarti dihapus, isi yang diubah harus disetujui lagi.
+function saveTestimonial(certificateId, value, user) {
+  if (!get('select 1 ok from certificates where id = ? and user_id = ?', certificateId, user.id)) fail(403, 'Testimoni hanya bisa ditulis peserta yang hadir.');
+  const body = text(value, 'Testimoni', 500);
+  if (!body) run('delete from testimonials where certificate_id = ?', certificateId);
+  else run('insert into testimonials (certificate_id, body, updated_at) values (?,?,?) on conflict (certificate_id) do update set body = excluded.body, status = \'pending\', updated_at = excluded.updated_at where testimonials.body <> excluded.body', certificateId, body, now());
+  return { ok: true };
+}
 // Tiga fungsi ini sama dengan save_attendance, get_certificate, dan get_profile di migrasi Supabase.
 function saveAttendance(classId, rows, user) {
   const c = get('select c.*, t.title, t.duration_minutes, u.full_name teacher_name from classes c join trainings t on t.id = c.training_id join users u on u.id = c.teacher_id where c.id = ?', classId);
@@ -255,6 +266,14 @@ function route(method, path, body, user, headers) {
   }
   if (resource === 'classes' && method === 'POST' && action === 'attendance') return saveAttendance(id, body.rows, needUser());
   if (resource === 'certificates' && method === 'GET' && id) return publicCertificate(id);
+  if (resource === 'certificates' && method === 'POST' && action === 'testimonial') return saveTestimonial(id, body.body, needUser());
+  if (method === 'GET' && path === '/testimonials') return publicTestimonials();
+  if (resource === 'testimonials' && method === 'PATCH' && id) {
+    needAdmin();
+    if (!['approved', 'rejected'].includes(body.status)) fail(400, 'Status tidak dikenal.');
+    run('update testimonials set status = ? where certificate_id = ?', body.status, id);
+    return { ok: true };
+  }
   if (resource === 'profiles' && method === 'GET' && id) return publicProfile(id);
   if (resource === 'certificates' && method === 'PATCH' && id) {
     if (!run('update certificates set is_hidden = ? where id = ? and user_id = ?', body.is_hidden ? 1 : 0, id, needUser().id).changes) fail(404, 'Sertifikat tidak ditemukan.');

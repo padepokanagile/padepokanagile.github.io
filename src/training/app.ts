@@ -4,7 +4,7 @@ import videoIcon from 'bootstrap-icons/icons/camera-video.svg?raw';
 import linkedinIcon from 'bootstrap-icons/icons/linkedin.svg?raw';
 import * as backend from './backend';
 import { bannerField, type BannerField } from './banner-field';
-import type { Class, Order, State, Training } from './types';
+import type { Class, Order, State, Testimonial, Training } from './types';
 
 const root = document.getElementById('app')!;
 const account = document.getElementById('account')!;
@@ -137,6 +137,19 @@ function classCard(c: Class) {
 }
 
 // Kelas yang sudah lewat: ringkas, tanpa sisa kursi dan tautan ruang.
+function testimonialForm(certificateId: string) {
+  const r = state!.reviews.find(r => r.certificate_id === certificateId);
+  const status = r && { pending: 'Menunggu persetujuan admin', approved: 'Tampil di situs', rejected: 'Tidak ditampilkan' }[r.status];
+  return `<form class="testimonial-form" data-form="testimonial" data-key="${certificateId}">
+    <label>Testimoni${status ? ` <span class="tag ${r.status === 'approved' ? 'open' : r.status === 'rejected' ? 'cancelled' : ''}">${status}</span>` : ''}
+      <textarea name="body" rows="3" maxlength="500" required placeholder="Apa yang paling berguna dari kelas ini?">${esc(r?.body)}</textarea></label>
+    <p class="muted">Setelah disetujui admin, testimonimu tampil di situs ini bersama nama, foto, dan peranmu.</p>
+    <div class="row"><button class="btn ghost">${r ? 'Simpan perubahan' : 'Kirim testimoni'}</button>${r ? `<button type="button" class="textlink" data-do="delete-testimonial" data-id="${certificateId}">Hapus</button>` : ''}</div>
+  </form>`;
+}
+
+const quotes = (list: Testimonial[]) => `<ul class="quotes">${list.map(q => `<li><p>“${esc(q.body)}”</p><div class="who">${face(q.name, q.avatar_url, 40)}<div><b>${esc(q.name)}</b><span class="muted">${q.headline ? esc(q.headline) + '<br>' : ''}Kelas ${esc(q.training_title)}</span></div></div></li>`).join('')}</ul>`;
+
 function pastCard(c: Class) {
   const t = training(c.training_id);
   if (!t) return '';
@@ -148,6 +161,7 @@ function pastCard(c: Class) {
     <button class="teacher" data-do="profile" data-id="${c.teacher_id}" aria-label="Lihat profil ${esc(c.teacher_name)}">${face(c.teacher_name, c.teacher_avatar, 48)}<div><span>Pengajar</span><strong>${esc(c.teacher_name)}</strong><i>Lihat profil</i></div></button></div>
     <div class="row"><span class="tag open">Selesai</span><span class="muted">${part(c.starts_at, { day: 'numeric', month: 'long', year: 'numeric' })}</span>${next ? `<button class="textlink" data-do="again" data-id="${t.id}">Lihat jadwal berikutnya</button>` : ''}</div>
     ${cert ? `<a class="btn gold" href="/sertifikat/?id=${cert.id}" target="_blank" rel="noopener">Lihat sertifikat</a>` : '<p class="muted">Sertifikat terbit setelah pengajar mencatat kehadiranmu.</p>'}
+    ${cert ? testimonialForm(cert.id) : ''}
   </article>`;
 }
 
@@ -166,13 +180,15 @@ function showProfile(teacherId: string) {
   const c = classes[0];
   if (!c) return;
   const open = classes.filter(c => c.status === 'open' && upcoming(c));
+  const said = state!.testimonials.filter(q => q.teacher_id === teacherId).slice(0, 5);
   dialog.innerHTML = `<button class="close" data-do="close-profile" aria-label="Tutup">×</button>
     <div class="head">${face(c.teacher_name, c.teacher_avatar, 112)}
       <div><h2>${esc(c.teacher_name)}</h2>${c.teacher_headline ? `<p class="headline">${esc(c.teacher_headline)}</p>` : ''}
       ${c.teacher_linkedin ? `<a class="linkedin" href="${link(c.teacher_linkedin)}" target="_blank" rel="noopener">${icon(linkedinIcon)}LinkedIn</a>` : ''}</div>
     </div>
     ${c.teacher_bio ? `<p class="bio">${esc(c.teacher_bio)}</p>` : '<p class="muted">Pengajar ini belum menulis bio.</p>'}
-    ${open.length ? `<h3>Kelas mendatang</h3><ul class="upcoming">${open.map(k => `<li style="--c:${accent(k.training_id)}"><b>${esc(training(k.training_id)?.title)}</b><span>${when(k.starts_at)}</span></li>`).join('')}</ul>` : ''}`;
+    ${open.length ? `<h3>Kelas mendatang</h3><ul class="upcoming">${open.map(k => `<li style="--c:${accent(k.training_id)}"><b>${esc(training(k.training_id)?.title)}</b><span>${when(k.starts_at)}</span></li>`).join('')}</ul>` : ''}
+    ${said.length ? `<h3>Kata peserta</h3>${quotes(said)}` : ''}`;
   dialog.showModal();
 }
 
@@ -233,6 +249,7 @@ function viewSchedule() {
     <h2>Jadwal kelas</h2>
     ${offered.length > 1 || day ? `<div class="chips"><button data-do="filter" data-id="" ${filter || day ? '' : 'aria-pressed="true"'}>Semua</button>${day ? `<button data-do="filter" data-id="" aria-pressed="true" aria-label="Hapus pilihan tanggal">${dayLabel(day)} ×</button>` : ''}${offered.map(t => `<button data-do="filter" data-id="${t.id}" style="--c:${accent(t.id)}" ${filter === t.id ? 'aria-pressed="true"' : ''}>${esc(t.title)}</button>`).join('')}</div>` : ''}
     ${shown.length ? `<div class="grid">${shown.map(classCard).join('')}</div>` : '<p class="empty">Belum ada kelas yang dibuka.</p>'}
+    ${state!.testimonials.length ? `<h2>Kata peserta</h2>${quotes(state!.testimonials.slice(0, 6))}` : ''}
     ${withoutClass.length ? `<h2>Belum ada jadwalnya</h2>
       <p class="muted">Kuasai topiknya? Buka kelasmu sendiri.</p>
       <div class="grid">${withoutClass.map(t => `<article class="card slim" style="--c:${accent(t.id)}">
@@ -322,6 +339,8 @@ function waiting() {
   };
 }
 
+const pendingReviews = () => state!.reviews.filter(r => r.status === 'pending');
+
 function viewAdmin() {
   const t = editing ? training(editing) : undefined;
   const { pendingClasses, pendingOrders } = waiting();
@@ -336,6 +355,11 @@ function viewAdmin() {
       <td><div class="who">${face(o.buyer_name, o.buyer_avatar, 40)}<div><b>${esc(o.buyer_name)}</b> &lt;${esc(o.buyer_email)}&gt;<br><span class="muted">${describe(o.class_id)} · ${rupiah(o.amount_idr)}</span></div></div></td>
       <td><button class="btn ghost" data-do="mark-paid" data-id="${o.id}">Tandai lunas</button></td>
     </tr>`).join('')}</table>` : '<p class="empty">Tidak ada.</p>'}
+    ${pendingReviews().length ? `<h2>Testimoni yang menunggu persetujuan</h2>
+    <table>${pendingReviews().map(r => { const s = state!.certificates.find(s => s.id === r.certificate_id); return `<tr>
+      <td>“${esc(r.body)}”<br><span class="muted">${esc(s?.recipient_name)} · ${esc(s?.training_title)} · pengajar ${esc(s?.teacher_name)}</span></td>
+      <td><div class="row"><button class="btn" data-do="approve-testimonial" data-id="${r.certificate_id}">Setujui</button><button class="btn ghost" data-do="reject-testimonial" data-id="${r.certificate_id}">Tolak</button></div></td>
+    </tr>`; }).join('')}</table>` : ''}
     ${state!.events.length ? `<h2>Pembayaran Lynk.id yang belum cocok</h2>
     <p class="muted">Pembayaran sudah masuk, tetapi kami tidak menemukan pesanan yang cocok. Misalnya, pembeli membayar langsung dari halaman Lynk.id dengan email lain, harga produk di Lynk.id lebih rendah dari harga training, atau kelasnya sudah dibatalkan. Cari pesanannya di atas dan tandai lunas, lalu klik Sudah ditangani di sini.</p>
     <table>${state!.events.map(e => `<tr>
@@ -398,7 +422,7 @@ function render() {
   heroExtra.innerHTML = open.length ? calendar(open) : '';
   if (focused?.do) heroExtra.querySelector<HTMLElement>(`[data-do="${focused.do}"][data-id="${focused.id}"]`)?.focus();
   const { pendingClasses, pendingOrders } = waiting();
-  const pendingCount = pendingClasses.length + pendingOrders.length + state.events.length;
+  const pendingCount = pendingClasses.length + pendingOrders.length + state.events.length + (user?.is_admin ? pendingReviews().length : 0);
   const tabs = [['jadwal', 'Jadwal'], ['saya', 'Kelas saya'], ...(user?.is_admin ? [['admin', 'Admin' + (pendingCount ? ` <i>${pendingCount}</i>` : '')]] : [])];
   const login = !state.local ? `<h2>Masuk</h2><p class="muted">Pakai akun Google-mu untuk mendaftar atau membuka kelas.</p><button class="btn gold" data-do="login">Masuk dengan Google</button>` : `<h2>Masuk</h2>
     <p class="muted">Backend lokal belum tersambung ke Google. Untuk sementara, masuk dengan email apa saja; pengguna pertama otomatis menjadi admin.</p>
@@ -490,6 +514,9 @@ document.addEventListener('click', event => {
     case 'check-all': target.closest('form')?.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach(box => { box.checked = true; }); break;
     case 'hide-cert': act(() => backend.hideCertificate(id, true), 'Sertifikat disembunyikan dari profil publikmu.'); break;
     case 'show-cert': act(() => backend.hideCertificate(id, false), 'Sertifikat tampil di profil publikmu.'); break;
+    case 'approve-testimonial': act(() => backend.setTestimonialStatus(id, 'approved'), 'Testimoni tampil di situs.'); break;
+    case 'reject-testimonial': act(() => backend.setTestimonialStatus(id, 'rejected'), 'Testimoni tidak ditampilkan.'); break;
+    case 'delete-testimonial': if (confirm('Hapus testimonimu?')) act(() => backend.saveTestimonial(id, ''), 'Testimoni dihapus.', target.closest('form') ?? undefined); break;
     case 'publish': act(() => backend.updateTraining(id, { is_published: !training(id)?.is_published })); break;
   }
 });
@@ -510,6 +537,8 @@ document.addEventListener('submit', event => {
     const revoked = rows.filter(r => !r.attended && state!.certificates.some(s => s.class_id === classId && s.user_id === r.user_id)).length;
     if (revoked && !confirm(`${revoked} sertifikat akan dibatalkan dan tautannya tidak berlaku lagi. Lanjutkan?`)) return;
     act(() => backend.saveAttendance(classId, rows), 'Kehadiran disimpan.', form);
+  } else if (form.dataset.form === 'testimonial') {
+    act(() => backend.saveTestimonial(form.dataset.key!, values.body), 'Terima kasih. Testimonimu tampil setelah disetujui admin.', form);
   } else if (form.dataset.form === 'login') {
     act(() => backend.login(values.email, values.name)).then(() => { if (state?.user) { tab = 'jadwal'; history.replaceState(null, '', '#jadwal'); render(); } });
   } else if (form.dataset.form === 'class') {

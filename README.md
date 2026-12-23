@@ -20,6 +20,7 @@ Butuh Node 24 atau lebih baru (backend memakai `node:sqlite`).
 4. **Pengguna membeli.** Pesanan dibuat, pembeli membayar di Lynk.id, lalu webhook Lynk.id melunasi pesanan. Tautan ruang online baru terlihat setelah lunas.
 5. **Pengajar mencatat kehadiran** di Kelas saya > Saya ajar, sejak kelas dimulai. Peserta yang dicentang mendapat sertifikat, dengan komentar opsional. Menghapus centang membatalkan sertifikatnya.
 6. **Sertifikat** dibuka di `/sertifikat/?id=...` dan bisa diunduh sebagai PDF (dibuat di browser). Isinya disalin saat terbit. **Profil publik** di `/profil/?id=...` menampilkan sertifikat pemiliknya, kecuali yang disembunyikan.
+7. **Testimoni** ditulis peserta yang hadir di Kelas saya > Riwayat, disetujui di tab Admin, lalu tampil di beranda, halaman kelas, dan profil pengajar.
 
 ### Pembayaran Lynk.id
 

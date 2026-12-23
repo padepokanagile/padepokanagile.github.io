@@ -1,4 +1,5 @@
-// Kelas terdekat untuk beranda. Sengaja memakai fetch biasa, supaya beranda tidak ikut memuat supabase-js.
+// Kelas terdekat dan testimoni untuk beranda. Sengaja memakai fetch biasa, supaya beranda tidak ikut memuat supabase-js.
+import { getTestimonials } from './public';
 import type { State } from './types';
 
 interface Upcoming { id: string; starts_at: string; training: { title: string; duration_minutes: number; price_idr: number; banner_url: string | null }; teacher: { full_name: string; avatar_url: string | null } }
@@ -49,3 +50,20 @@ load().then(classes => {
     list.append(card);
   }
 }).catch(error => console.error(error)); // tombol ke halaman kelas tetap ada
+
+// Bagian testimoni baru muncul kalau sudah ada yang disetujui.
+getTestimonials().then(all => {
+  if (!all.length) return;
+  const section = document.getElementById('testimoni')!;
+  const item = document.getElementById('testimonial-card') as HTMLTemplateElement;
+  for (const q of all.slice(0, 3)) {
+    const card = item.content.cloneNode(true) as DocumentFragment;
+    const put = (name: string, text: string) => { card.querySelector('.' + name)!.textContent = text; };
+    put('body', '“' + q.body + '”');
+    image(card.querySelector('.face')!, q.avatar_url, /^(https:\/\/|\/avatars\/)/);
+    put('author', q.name);
+    put('about-author', [q.headline, q.training_title].filter(Boolean).join(' · '));
+    section.querySelector('ul')!.append(card);
+  }
+  section.hidden = false;
+}).catch(error => console.error(error));
