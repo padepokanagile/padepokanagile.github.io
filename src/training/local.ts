@@ -1,5 +1,5 @@
 // Backend lokal (server/local.mjs), dipakai selama PUBLIC_SUPABASE_URL belum diisi.
-import type { Class, State } from './types';
+import type { Attendance, Class, State } from './types';
 
 const API = (import.meta.env.PUBLIC_API_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const TOKEN_KEY = 'padepokan-token';
@@ -38,6 +38,8 @@ export const createClass = (input: Record<string, unknown>) => call('POST', '/cl
 export const setClassStatus = (id: string, status: Class['status']) => call('PATCH', '/classes/' + id, { status });
 export const buy = (classId: string) => call('POST', '/orders', { class_id: classId });
 export const cancelOrder = (id: string) => call('DELETE', '/orders/' + id);
+export const saveAttendance = (classId: string, rows: Attendance[]) => call('POST', '/classes/' + classId + '/attendance', { rows });
+export const hideCertificate = (id: string, hidden: boolean) => call('PATCH', '/certificates/' + id, { is_hidden: hidden });
 export const resolveEvent = (id: string) => call('POST', '/events/' + id + '/resolve');
 export const markPaid = (id: string) => call('POST', '/orders/' + id + '/paid');
 export const simulatePayment = (id: string) => call<{ matched?: string[] }>('POST', '/orders/' + id + '/simulate-payment', {});

@@ -3,4 +3,8 @@ export interface Training { id: string; title: string; description: string; dura
 export interface Class { id: string; training_id: string; teacher_id: string; teacher_name: string; teacher_avatar: string | null; teacher_headline: string | null; teacher_bio: string | null; teacher_linkedin: string | null; starts_at: string; capacity: number; status: 'pending' | 'open' | 'cancelled'; meeting_url: string | null; paid: number }
 export interface Order { id: string; class_id: string; buyer_id: string; buyer_name: string; buyer_avatar: string | null; buyer_email: string; amount_idr: number; status: 'pending' | 'paid'; paid_at: string | null }
 export interface PaymentEvent { id: string; email: string; item_titles: string[]; grand_total: number | null; ref_id: string; created_at: string }
-export interface State { user: User | null; trainings: Training[]; classes: Class[]; orders: Order[]; events: PaymentEvent[]; local: boolean }
+export interface Certificate { id: string; serial_no: number; class_id: string | null; user_id: string; recipient_name: string; training_title: string; duration_minutes: number; held_at: string; teacher_name: string; comment: string | null; is_hidden: boolean | number; issued_at: string }
+export interface Attendance { user_id: string; attended: boolean; comment: string }
+export interface PublicCertificate extends Omit<Certificate, 'class_id' | 'user_id' | 'is_hidden'> { profile_id: string | null }
+export interface PublicProfile { full_name: string; avatar_url: string | null; headline: string | null; bio: string | null; linkedin_url: string | null; certificates: Pick<Certificate, 'id' | 'training_title' | 'held_at' | 'teacher_name'>[] }
+export interface State { user: User | null; trainings: Training[]; classes: Class[]; orders: Order[]; certificates: Certificate[]; events: PaymentEvent[]; local: boolean }

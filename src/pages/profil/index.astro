@@ -1,0 +1,21 @@
+---
+import Public from '../../Public.astro';
+---
+<Public title="Profil" description="Profil dan sertifikat partisipasi di Padepokan Agile.">
+<script>
+  import { esc, getProfile, longDate, pageId } from '../../training/public';
+
+  const page = document.getElementById('page')!;
+  const message = (title: string, text: string) => { page.innerHTML = `<h1>${title}</h1><p>${text}</p><p><a class="btn" href="/kelas/">Lihat kelas</a></p>`; };
+
+  getProfile(pageId()).then(p => {
+    if (!p) return message('Profil tidak tersedia', 'Tautannya mungkin salah, atau pemiliknya tidak menampilkan profil ini.');
+    document.title = p.full_name + ' | Padepokan Agile';
+    page.innerHTML = `<div class="person">${/^(https:\/\/|\/avatars\/)/.test(p.avatar_url ?? '') ? `<img class="face" src="${esc(p.avatar_url)}" alt="" referrerpolicy="no-referrer">` : ''}
+        <div><h1>${esc(p.full_name)}</h1>${p.headline ? `<p class="muted">${esc(p.headline)}</p>` : ''}${/^https:\/\//i.test(p.linkedin_url ?? '') ? `<a href="${esc(p.linkedin_url)}" target="_blank" rel="noopener nofollow">LinkedIn</a>` : ''}</div></div>
+      ${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ''}
+      <h2>Sertifikat partisipasi</h2>
+      ${p.certificates.length ? `<ul class="list">${p.certificates.map(c => `<li><a href="/sertifikat/?id=${esc(c.id)}"><b>${esc(c.training_title)}</b>${longDate(c.held_at)}<br>Pengajar: ${esc(c.teacher_name)}</a></li>`).join('')}</ul>` : '<p class="muted">Belum ada sertifikat yang ditampilkan.</p>'}`;
+  }).catch(error => { console.error(error); message('Profil gagal dimuat', 'Periksa koneksimu, lalu muat ulang halaman ini.'); });
+</script>
+</Public>

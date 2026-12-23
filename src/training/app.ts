@@ -141,11 +141,13 @@ function pastCard(c: Class) {
   const t = training(c.training_id);
   if (!t) return '';
   const next = openClasses().some(k => k.training_id === t.id);
+  const cert = state!.certificates.find(s => s.class_id === c.id && s.user_id === state!.user?.id);
   return `<article class="card" style="--c:${accent(t.id)}">
     ${banner(t)}
     <div class="info">${cardTop(c, t)}
     <button class="teacher" data-do="profile" data-id="${c.teacher_id}" aria-label="Lihat profil ${esc(c.teacher_name)}">${face(c.teacher_name, c.teacher_avatar, 48)}<div><span>Pengajar</span><strong>${esc(c.teacher_name)}</strong><i>Lihat profil</i></div></button></div>
     <div class="row"><span class="tag open">Selesai</span><span class="muted">${part(c.starts_at, { day: 'numeric', month: 'long', year: 'numeric' })}</span>${next ? `<button class="textlink" data-do="again" data-id="${t.id}">Lihat jadwal berikutnya</button>` : ''}</div>
+    ${cert ? `<a class="btn gold" href="/sertifikat/?id=${cert.id}" target="_blank" rel="noopener">Lihat sertifikat</a>` : '<p class="muted">Sertifikat terbit setelah pengajar mencatat kehadiranmu.</p>'}
   </article>`;
 }
 
@@ -178,7 +180,7 @@ function profileForm() {
   const user = state!.user!;
   return `<h2>Profil saya</h2>
     <form class="form panel" data-form="profile">
-      <div class="who">${face(user.full_name, user.avatar_url, 64)}<p class="muted">Profil ini tampil ke calon peserta saat kamu mengajar. Ceritakan pengalamanmu supaya mereka yakin mendaftar.</p></div>
+      <div class="who">${face(user.full_name, user.avatar_url, 64)}<p class="muted">Profil ini tampil di profil publikmu dan ke calon peserta saat kamu mengajar. Ceritakan pengalamanmu supaya mereka yakin mendaftar.</p></div>
       <label>Nama<input name="full_name" required maxlength="100" value="${esc(user.full_name)}"></label>
       <label>Peran atau keahlian<input name="headline" maxlength="120" placeholder="Contoh: Agile Coach, 5 tahun mendampingi tim produk" value="${esc(user.headline)}"></label>
       <label>Bio<textarea name="bio" rows="5" maxlength="1200" placeholder="Pengalamanmu, cara mengajarmu, dan apa yang dibawa pulang peserta.">${esc(user.bio)}</textarea></label>
@@ -242,6 +244,35 @@ function viewSchedule() {
       </article>`).join('')}</div>` : ''}`;
 }
 
+// Daftar hadir untuk pengajar, tersedia sejak kelas dimulai. Yang dicentang mendapat sertifikat.
+function attendance(c: Class, people: Order[]) {
+  return `<form class="attendance" data-form="attendance" data-key="${c.id}">
+    <h4>Kehadiran</h4>
+    <p class="muted">Centang peserta yang hadir. Mereka langsung mendapat sertifikat, dan komentarmu ikut tercetak di sana. Siapa pun yang punya tautan sertifikatnya bisa membacanya.</p>
+    <ul class="people">${people.map(o => {
+      const s = state!.certificates.find(s => s.class_id === c.id && s.user_id === o.buyer_id);
+      return `<li>${face(o.buyer_name, o.buyer_avatar, 32)}<div>
+        <label class="check"><input type="checkbox" name="hadir:${o.buyer_id}" ${s ? 'checked' : ''}> <span>${esc(o.buyer_name)}<br><span class="muted">${esc(o.buyer_email)}</span></span></label>
+        <textarea name="komentar:${o.buyer_id}" rows="2" maxlength="300" placeholder="Komentar untuk sertifikat (opsional)" aria-label="Komentar untuk ${esc(o.buyer_name)}">${esc(s?.comment)}</textarea>
+        ${s ? `<a class="textlink" href="/sertifikat/?id=${s.id}" target="_blank" rel="noopener">Lihat sertifikat</a>` : ''}
+      </div></li>`; }).join('')}</ul>
+    <div class="row"><button class="btn gold">Simpan kehadiran</button>${people.length > 1 ? '<button type="button" class="btn ghost" data-do="check-all">Centang semua</button>' : ''}</div>
+  </form>`;
+}
+
+// Sertifikat milik pengguna, di bagian Profil saya.
+function myCertificates() {
+  const mine = state!.certificates.filter(s => s.user_id === state!.user!.id);
+  const shown = mine.some(s => !s.is_hidden);
+  return `<h2>Sertifikat saya</h2>
+    ${mine.length ? `<p class="muted">${shown ? `Sertifikat yang tampil bisa dilihat siapa pun di <a class="textlink" href="/profil/?id=${state!.user!.id}" target="_blank" rel="noopener">profil publikmu</a>, bersama nama, foto, peran, bio, dan LinkedIn-mu.` : 'Semua sertifikatmu disembunyikan dari profil publik.'} Sertifikat yang disembunyikan tetap bisa dibuka lewat tautannya.</p>
+    <table>${mine.map(s => `<tr>
+      <td><b>${esc(s.training_title)}</b><br><span class="muted">${part(s.held_at, { day: 'numeric', month: 'long', year: 'numeric' })} · ${esc(s.teacher_name)}</span></td>
+      <td><span class="tag ${s.is_hidden ? 'cancelled' : 'open'}">${s.is_hidden ? 'Disembunyikan' : 'Tampil'}</span></td>
+      <td><div class="row"><a class="btn ghost" href="/sertifikat/?id=${s.id}" target="_blank" rel="noopener">Lihat</a><button class="btn ghost" data-do="${s.is_hidden ? 'show-cert' : 'hide-cert'}" data-id="${s.id}">${s.is_hidden ? 'Tampilkan' : 'Sembunyikan'}</button></div></td>
+    </tr>`).join('')}</table>` : '<p class="empty">Belum ada. Sertifikat terbit setelah pengajar mencatat kehadiranmu.</p>'}`;
+}
+
 function viewMine() {
   const user = state!.user;
   if (!user) return '<h2>Kelas saya</h2><p class="empty">Masuk dulu untuk melihat kelas yang kamu ikuti dan membuka kelas baru.</p>';
@@ -253,7 +284,7 @@ function viewMine() {
   const published = state!.trainings.filter(t => t.is_published);
   const subtabs = [['ikuti', 'Saya ikuti', joined.length], ['riwayat', 'Riwayat', past.length], ['ajar', 'Saya ajar', teaching.length], ['profil', 'Profil saya', 0]] as const;
   const nav = `<nav class="subtabs" aria-label="Kelas saya">${subtabs.map(([id, label, count]) => `<button data-do="mine" data-id="${id}" ${mine === id ? 'aria-current="page"' : ''}>${label}${count ? ` <i>${count}</i>` : ''}</button>`).join('')}</nav>`;
-  if (mine === 'profil') return nav + profileForm();
+  if (mine === 'profil') return nav + myCertificates() + profileForm();
   if (mine === 'riwayat') return `${nav}<h2>Kelas yang sudah selesai</h2>
     ${past.length ? `<div class="grid">${past.map(pastCard).join('')}</div>` : '<p class="empty">Belum ada. Kelas yang kamu ikuti pindah ke sini setelah selesai.</p>'}`;
   if (mine === 'ikuti') return `${nav}<h2>Kelas yang saya ikuti</h2>
@@ -266,7 +297,7 @@ function viewMine() {
         ${t ? banner(t) + cardTop(c, t) : ''}
         <p><span class="tag ${c.status}">${c.status === 'open' && finished(c) ? 'Selesai' : c.status === 'pending' && !upcoming(c) ? 'Lewat waktu' : statusLabel[c.status]}</span></p>
         <p class="meta">Peserta lunas: ${people.length} dari ${c.capacity}</p>
-        ${people.length ? `<ul class="people">${people.map(o => `<li>${face(o.buyer_name, o.buyer_avatar, 32)}<span>${esc(o.buyer_name)}<br><span class="muted">${esc(o.buyer_email)}</span></span></li>`).join('')}</ul>` : ''}
+        ${!people.length ? '' : c.status === 'open' && !upcoming(c) ? attendance(c, people) : `<ul class="people">${people.map(o => `<li>${face(o.buyer_name, o.buyer_avatar, 32)}<span>${esc(o.buyer_name)}<br><span class="muted">${esc(o.buyer_email)}</span></span></li>`).join('')}</ul>`}
         <div class="row">
           ${c.meeting_url ? `<a class="btn ghost" href="${link(c.meeting_url)}" target="_blank" rel="noopener">${icon(videoIcon)}Ruang kelas</a>` : ''}
           ${c.status !== 'cancelled' && !finished(c) ? `<button class="btn ghost" data-do="cancel-class" data-id="${c.id}">Batalkan kelas</button>` : ''}
@@ -456,6 +487,9 @@ document.addEventListener('click', event => {
     case 'approve': act(() => backend.setClassStatus(id, 'open'), 'Kelas dibuka.'); break;
     case 'mark-paid': act(() => backend.markPaid(id), 'Pesanan ditandai lunas.'); break;
     case 'edit': editing = id || null; render(); if (editing) document.getElementById('form-training')?.scrollIntoView({ behavior: 'smooth' }); break;
+    case 'check-all': target.closest('form')?.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach(box => { box.checked = true; }); break;
+    case 'hide-cert': act(() => backend.hideCertificate(id, true), 'Sertifikat disembunyikan dari profil publikmu.'); break;
+    case 'show-cert': act(() => backend.hideCertificate(id, false), 'Sertifikat tampil di profil publikmu.'); break;
     case 'publish': act(() => backend.updateTraining(id, { is_published: !training(id)?.is_published })); break;
   }
 });
@@ -467,6 +501,15 @@ document.addEventListener('submit', event => {
   const values = Object.fromEntries(new FormData(form)) as Record<string, string>;
   if (form.dataset.form === 'profile') {
     act(() => backend.updateProfile(values), 'Profil disimpan.', form);
+  } else if (form.dataset.form === 'attendance') {
+    const rows = [...form.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].map(box => {
+      const user_id = box.name.slice('hadir:'.length);
+      return { user_id, attended: box.checked, comment: values['komentar:' + user_id] ?? '' };
+    });
+    const classId = form.dataset.key!;
+    const revoked = rows.filter(r => !r.attended && state!.certificates.some(s => s.class_id === classId && s.user_id === r.user_id)).length;
+    if (revoked && !confirm(`${revoked} sertifikat akan dibatalkan dan tautannya tidak berlaku lagi. Lanjutkan?`)) return;
+    act(() => backend.saveAttendance(classId, rows), 'Kehadiran disimpan.', form);
   } else if (form.dataset.form === 'login') {
     act(() => backend.login(values.email, values.name)).then(() => { if (state?.user) { tab = 'jadwal'; history.replaceState(null, '', '#jadwal'); render(); } });
   } else if (form.dataset.form === 'class') {

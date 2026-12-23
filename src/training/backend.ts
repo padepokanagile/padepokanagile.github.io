@@ -5,4 +5,5 @@ import * as supabase from './supabase';
 export const {
   getState, login, loginGoogle, logout, updateProfile, createTraining, updateTraining, createClass,
   setClassStatus, buy, cancelOrder, markPaid, resolveEvent, simulatePayment, uploadBanner, removeBanner,
+  saveAttendance, hideCertificate,
 } = import.meta.env.PUBLIC_SUPABASE_URL ? supabase : local as unknown as typeof supabase;

@@ -19,6 +19,7 @@ db.exec([
   'create table if not exists trainings (id text primary key, title text not null, description text not null default \'\', duration_minutes integer not null default 60, price_idr integer not null, lynk_url text, lynk_title text, is_published integer not null default 0, created_at text not null)',
   'create table if not exists classes (id text primary key, training_id text not null references trainings(id) on delete cascade, teacher_id text not null references users(id), starts_at text not null, capacity integer not null default 20, meeting_url text not null, status text not null default \'pending\', created_at text not null)',
   'create table if not exists orders (id text primary key, class_id text not null references classes(id) on delete cascade, buyer_id text not null references users(id), buyer_email text not null, amount_idr integer not null, status text not null default \'pending\', lynk_ref_id text, paid_at text, created_at text not null, unique (class_id, buyer_id))',
+  'create table if not exists certificates (id text primary key, serial_no integer not null, class_id text references classes(id) on delete set null, user_id text not null references users(id) on delete cascade, recipient_name text not null, training_title text not null, duration_minutes integer not null, held_at text not null, teacher_name text not null, comment text, is_hidden integer not null default 0, issued_at text not null, unique (class_id, user_id))',
   'create table if not exists payment_events (id text primary key, message_id text not null unique, ref_id text, email text, item_titles text not null, grand_total integer, payload text not null, matched_order_id text, created_at text not null)',
 ].join(';'));
 
@@ -107,7 +108,36 @@ function state(user) {
     ? all('select id, email, item_titles, grand_total, ref_id, created_at from payment_events where matched_order_id is null and resolved_at is null order by created_at desc')
         .map(e => ({ ...e, item_titles: JSON.parse(e.item_titles) }))
     : [];
-  return { user: user ?? null, trainings, classes, orders, events, local: true };
+  const certificates = user ? all('select s.* from certificates s left join classes c on c.id = s.class_id where s.user_id = ? or c.teacher_id = ? or ? order by s.held_at desc', uid, uid, admin ? 1 : 0) : [];
+  return { user: user ?? null, trainings, classes, orders, certificates, events, local: true };
+}
+
+// Tiga fungsi ini sama dengan save_attendance, get_certificate, dan get_profile di migrasi Supabase.
+function saveAttendance(classId, rows, user) {
+  const c = get('select c.*, t.title, t.duration_minutes, u.full_name teacher_name from classes c join trainings t on t.id = c.training_id join users u on u.id = c.teacher_id where c.id = ?', classId);
+  if (!c || !(c.teacher_id === user.id || user.is_admin)) fail(403, 'Hanya pengajar kelas ini yang boleh mencatat kehadiran.');
+  if (c.status !== 'open' || new Date(c.starts_at) > new Date()) fail(400, 'Kehadiran bisa dicatat setelah kelas dimulai.');
+  if (!Array.isArray(rows)) fail(400, 'Daftar kehadiran tidak valid.');
+  const list = rows.map(r => ({ id: String(r.user_id), attended: r.attended === true, comment: text(r.comment, 'Komentar', 300) || null }));
+  for (const r of list) {
+    if (!r.attended) { run('delete from certificates where class_id = ? and user_id = ?', c.id, r.id); continue; }
+    const buyer = get('select u.full_name from orders o join users u on u.id = o.buyer_id where o.class_id = ? and o.buyer_id = ? and o.status = \'paid\'', c.id, r.id);
+    if (buyer) run('insert into certificates (id, serial_no, class_id, user_id, recipient_name, training_title, duration_minutes, held_at, teacher_name, comment, issued_at) values (?,(select coalesce(max(serial_no), 0) + 1 from certificates),?,?,?,?,?,?,?,?,?) on conflict (class_id, user_id) do update set comment = excluded.comment',
+      randomUUID(), c.id, r.id, buyer.full_name.trim() || 'Peserta', c.title, c.duration_minutes, c.starts_at, c.teacher_name, r.comment, now());
+  }
+  return { ok: true };
+}
+function publicCertificate(id) {
+  const s = get('select * from certificates where id = ?', id);
+  if (!s) return null;
+  const { class_id, user_id, is_hidden, ...rest } = s;
+  return { ...rest, profile_id: is_hidden ? null : user_id };
+}
+function publicProfile(id) {
+  const p = get('select full_name, avatar_url, headline, bio, linkedin_url from users where id = ?', id);
+  const certificates = all('select id, training_title, held_at, teacher_name from certificates where user_id = ? and is_hidden = 0 order by held_at desc', id);
+  if (!p || (!certificates.length && !get('select 1 ok from classes where teacher_id = ? and status = \'open\'', id))) return null;
+  return { ...p, certificates };
 }
 
 // Sama dengan apply_lynk_payment di migrasi Supabase.
@@ -221,6 +251,13 @@ function route(method, path, body, user, headers) {
     // Kelas baru selalu menunggu persetujuan admin.
     run('insert into classes (id, training_id, teacher_id, starts_at, capacity, meeting_url, status, created_at) values (?,?,?,?,?,?,?,?)',
       randomUUID(), training.id, user.id, startsAt.toISOString(), positive(body.capacity ?? 20, 'Kuota'), httpsUrl(body.meeting_url, 'Tautan ruang online', true), 'pending', now());
+    return { ok: true };
+  }
+  if (resource === 'classes' && method === 'POST' && action === 'attendance') return saveAttendance(id, body.rows, needUser());
+  if (resource === 'certificates' && method === 'GET' && id) return publicCertificate(id);
+  if (resource === 'profiles' && method === 'GET' && id) return publicProfile(id);
+  if (resource === 'certificates' && method === 'PATCH' && id) {
+    if (!run('update certificates set is_hidden = ? where id = ? and user_id = ?', body.is_hidden ? 1 : 0, id, needUser().id).changes) fail(404, 'Sertifikat tidak ditemukan.');
     return { ok: true };
   }
   if (resource === 'classes' && method === 'PATCH' && id) {

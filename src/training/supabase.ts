@@ -1,6 +1,6 @@
 // Backend Supabase. Aturan aksesnya ada di supabase/migrations; berkas ini hanya memanggilnya.
 import { createClient } from '@supabase/supabase-js';
-import type { Class, State } from './types';
+import type { Attendance, Class, State } from './types';
 
 const db = createClient(import.meta.env.PUBLIC_SUPABASE_URL || 'http://localhost', import.meta.env.PUBLIC_SUPABASE_KEY || '-', { auth: { flowType: 'pkce' } });
 
@@ -27,13 +27,14 @@ const blank = (value: unknown) => String(value ?? '').trim() || null;
 export async function getState(): Promise<State> {
   const { data: { session } } = await db.auth.getSession();
   const uid = session?.user.id;
-  const [profile, trainings, classes, counts, rooms, orders] = await Promise.all([
+  const [profile, trainings, classes, counts, rooms, orders, certificates] = await Promise.all([
     uid ? need(db.from('profiles').select('id, full_name, is_admin, avatar_url, headline, bio, linkedin_url').eq('id', uid).single()) : null,
     need(db.from('trainings').select('*').order('title')),
     need(db.from('classes').select('*, teacher:profiles!teacher_id(full_name, avatar_url, headline, bio, linkedin_url)').order('starts_at')),
     need(db.rpc('class_paid_counts')),
     uid ? need(db.from('class_private').select('class_id, meeting_url')) : [],
     uid ? need(db.from('orders').select('*, buyer:profiles!buyer_id(full_name, avatar_url)').order('created_at', { ascending: false })) : [],
+    uid ? need(db.from('certificates').select('*').order('held_at', { ascending: false })) : [],
   ]);
   const events = profile?.is_admin
     ? await need(db.from('payment_events').select('id, email, item_titles, grand_total, ref_id, created_at').is('matched_order_id', null).is('resolved_at', null).order('created_at', { ascending: false }))
@@ -48,6 +49,7 @@ export async function getState(): Promise<State> {
       teacher_bio: teacher.bio, teacher_linkedin: teacher.linkedin_url, meeting_url: room.get(c.id) ?? null, paid: paid.get(c.id) ?? 0,
     })),
     orders: (orders as any[]).map(({ buyer, ...o }) => ({ ...o, buyer_name: buyer.full_name, buyer_avatar: buyer.avatar_url })),
+    certificates: certificates as any[],
     events: events as any[],
     local: false,
   };
@@ -93,6 +95,8 @@ export async function buy(classId: string) {
 }
 export const cancelOrder = (id: string) => changed(db.from('orders').delete().eq('id', id).select('id'));
 export const markPaid = (id: string) => changed(db.from('orders').update({ status: 'paid', paid_at: new Date().toISOString() }).eq('id', id).select('id'));
+export const saveAttendance = async (classId: string, rows: Attendance[]) => { await need(db.rpc('save_attendance', { p_class: classId, p_rows: rows }).then(({ error }) => ({ data: true, error }))); };
+export const hideCertificate = (id: string, hidden: boolean) => changed(db.from('certificates').update({ is_hidden: hidden }).eq('id', id).select('id'));
 export const resolveEvent = (id: string) => changed(db.from('payment_events').update({ resolved_at: new Date().toISOString() }).eq('id', id).select('id'));
 export const simulatePayment = async (_id: string): Promise<{ matched?: string[] }> => { throw new Error('Simulasi hanya ada di backend lokal.'); };
 
