@@ -56,6 +56,12 @@ export async function getState(): Promise<State> {
 export async function loginGoogle() {
   const { error } = await db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/kelas/' } });
   if (error) throw new Error('Google login gagal dibuka. Coba lagi.');
+  // Browser sedang pindah ke Google. Tahan dulu: memuat ulang data sekarang akan terputus dan memunculkan pesan galat palsu.
+  // Lanjut kalau 10 detik kemudian masih di sini, atau kalau pengguna kembali dengan tombol Back.
+  await new Promise<void>(resolve => {
+    setTimeout(resolve, 10_000);
+    addEventListener('pageshow', () => resolve(), { once: true });
+  });
 }
 export const login = async (_email: string, _name: string) => loginGoogle();
 export async function logout() { await db.auth.signOut({ scope: 'local' }); }

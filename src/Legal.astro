@@ -10,7 +10,9 @@ const { title, description, path } = Astro.props;
   <title>{title} | Padepokan Agile</title>
   <meta name="description" content={description}/>
   <link rel="canonical" href={new URL(path, Astro.site)}/>
+  <link rel="icon" sizes="48x48" href="/favicon.ico"/>
   <link rel="icon" type="image/svg+xml" sizes="any" href="/logo.svg"/>
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png"/>
 </head>
 <body>
 <header><a class="brand" href="/"><img width="39" height="40" src="/logo.svg" alt=""/>Padepokan Agile</a><a href="/kelas/">Lihat kelas</a></header>
