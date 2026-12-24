@@ -86,7 +86,7 @@ function trainingInput(body) {
   if (!title) fail(400, 'Judul wajib diisi.');
   return {
     title,
-    description: text(body.description, 'Deskripsi'),
+    description: text(body.description, 'Deskripsi', 20000),
     duration_minutes: positive(body.duration_minutes ?? 60, 'Durasi'),
     price_idr: positive(body.price_idr, 'Harga'),
     lynk_url: httpsUrl(body.lynk_url, 'Tautan Lynk.id', false),
