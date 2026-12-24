@@ -15,7 +15,7 @@ export function trainingIntro(t: Omit<TrainingPage, 'classes'>, schedule: string
     <p class="facts"><b>${rupiah(t.price_idr)}</b> per orang · ${t.duration_minutes} menit · online</p>
     ${schedule}
     ${summary(t.description) ? `<h2>Tentang kelas ini</h2><p class="bio">${esc(summary(t.description))}</p>` : ''}
-    <a class="teacher" href="/profil/?id=${esc(t.owner_id)}">${photo(t.owner.avatar_url, 40)}<span>${esc(t.owner.full_name)}<small>Product Owner, penanggung jawab isi training ini</small></span></a>`;
+    <a class="teacher" href="/profil/#${esc(t.owner_id)}">${photo(t.owner.avatar_url, 40)}<span>${esc(t.owner.full_name)}<small>Product Owner, penanggung jawab isi training ini</small></span></a>`;
 }
 
 const when = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
@@ -25,7 +25,7 @@ function schedule(t: TrainingPage) {
   return `<ul class="dates">${t.classes.map(c => {
     const left = Math.max(c.capacity - c.paid, 0);
     return `<li><div><b>${when.format(new Date(c.starts_at))} WIB</b>
-        <a class="teacher" href="/profil/?id=${esc(c.teacher_id)}">${photo(c.teacher.avatar_url, 40)}<span>${esc(c.teacher.full_name)}${c.teacher.headline ? `<small>${esc(c.teacher.headline)}</small>` : ''}</span></a></div>
+        <a class="teacher" href="/profil/#${esc(c.teacher_id)}">${photo(c.teacher.avatar_url, 40)}<span>${esc(c.teacher.full_name)}${c.teacher.headline ? `<small>${esc(c.teacher.headline)}</small>` : ''}</span></a></div>
       <div class="go"><span class="muted">${left ? `Sisa ${left} dari ${c.capacity} kursi` : 'Semua kursi terisi'}</span>${left ? `<a class="btn gold" href="/kelas/#kelas-${esc(c.id)}" data-buy="${esc(c.id)}">Daftar & bayar</a>` : ''}</div></li>`; }).join('')}</ul>`;
 }
 

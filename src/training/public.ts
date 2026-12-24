@@ -43,6 +43,13 @@ export async function getTraining(slug: string): Promise<TrainingPage | null> {
   return { ...training, classes: training.classes.map((c: { id: string }) => ({ ...c, paid: paid.get(c.id) ?? 0 })) };
 }
 
-export const pageId = () => new URLSearchParams(location.search).get('id') ?? '';
+// Bentuk sekarang /sertifikat/#<id>. Tautan lama (?id=) sudah tersebar, juga di QR dan PDF, jadi tetap dibaca lalu dirapikan.
+export function pageId() {
+  const old = new URLSearchParams(location.search).get('id');
+  if (!location.hash && old) history.replaceState(null, '', location.pathname + '#' + encodeURIComponent(old));
+  return location.hash.slice(1);
+}
+// Mengganti bagian setelah # tidak memuat ulang halaman dengan sendirinya.
+export const reloadOnNewId = () => window.addEventListener('hashchange', () => location.reload());
 export const longDate = (iso: string) => new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(new Date(iso));
 export const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);

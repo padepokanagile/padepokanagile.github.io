@@ -3,9 +3,10 @@ import Public from '../../Public.astro';
 ---
 <Public title="Profil" description="Profil dan sertifikat partisipasi di Padepokan Agile.">
 <script>
-  import { esc, getProfile, getTestimonials, longDate, pageId } from '../../training/public';
+  import { esc, getProfile, getTestimonials, longDate, pageId, reloadOnNewId } from '../../training/public';
 
   const page = document.getElementById('page')!;
+  reloadOnNewId();
   const message = (title: string, text: string) => { page.innerHTML = `<h1>${title}</h1><p>${text}</p><p><a class="btn" href="/kelas/">Lihat kelas</a></p>`; };
 
   // Testimoni hanya pelengkap: kalau gagal dimuat, profilnya tetap tampil.
@@ -19,7 +20,7 @@ import Public from '../../Public.astro';
       ${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ''}
       ${said.length ? `<h2>Kata peserta</h2><ul class="list quotes">${said.map(q => `<li><p>“${esc(q.body)}”</p><div class="teacher">${/^(https:\/\/|\/avatars\/)/.test(q.avatar_url ?? '') ? `<img class="avatar" width="40" height="40" src="${esc(q.avatar_url)}" alt="" referrerpolicy="no-referrer">` : ''}<span>${esc(q.name)}<small>${q.headline ? esc(q.headline) + '<br>' : ''}Kelas ${esc(q.training_title)}</small></span></div></li>`).join('')}</ul>` : ''}
       <h2>Sertifikat partisipasi</h2>
-      ${p.certificates.length ? `<ul class="list">${p.certificates.map(c => `<li><a href="/sertifikat/?id=${esc(c.id)}"><b>${esc(c.training_title)}</b>${longDate(c.held_at)}<br>Pengajar: ${esc(c.teacher_name)}</a></li>`).join('')}</ul>` : '<p class="muted">Belum ada sertifikat yang ditampilkan.</p>'}`;
+      ${p.certificates.length ? `<ul class="list">${p.certificates.map(c => `<li><a href="/sertifikat/#${esc(c.id)}"><b>${esc(c.training_title)}</b>${longDate(c.held_at)}<br>Pengajar: ${esc(c.teacher_name)}</a></li>`).join('')}</ul>` : '<p class="muted">Belum ada sertifikat yang ditampilkan.</p>'}`;
   }).catch(error => { console.error(error); message('Profil gagal dimuat', 'Periksa koneksimu, lalu muat ulang halaman ini.'); });
 </script>
 </Public>
