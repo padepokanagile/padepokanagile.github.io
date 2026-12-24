@@ -20,7 +20,7 @@ db.exec([
   'create table if not exists classes (id text primary key, training_id text not null references trainings(id) on delete cascade, teacher_id text not null references users(id), starts_at text not null, capacity integer not null default 20, meeting_url text not null, status text not null default \'pending\', created_at text not null)',
   'create table if not exists orders (id text primary key, class_id text not null references classes(id) on delete cascade, buyer_id text not null references users(id), buyer_email text not null, amount_idr integer not null, status text not null default \'pending\', lynk_ref_id text, paid_at text, created_at text not null, unique (class_id, buyer_id))',
   'create table if not exists certificates (id text primary key, serial_no integer not null, class_id text references classes(id) on delete set null, user_id text not null references users(id) on delete cascade, recipient_name text not null, training_title text not null, duration_minutes integer not null, held_at text not null, teacher_name text not null, comment text, is_hidden integer not null default 0, issued_at text not null, unique (class_id, user_id))',
-  'create table if not exists testimonials (certificate_id text primary key references certificates(id) on delete cascade, body text not null, status text not null default \'pending\', updated_at text not null)',
+  'create table if not exists testimonials (certificate_id text not null references certificates(id) on delete cascade, about text not null default \'class\', body text not null, status text not null default \'pending\', updated_at text not null, primary key (certificate_id, about))',
   'create table if not exists payment_events (id text primary key, message_id text not null unique, ref_id text, email text, item_titles text not null, grand_total integer, payload text not null, matched_order_id text, created_at text not null)',
 ].join(';'));
 
@@ -34,6 +34,15 @@ try { db.exec('alter table trainings add column slug text'); } catch { /* kolom 
 try { db.exec('alter table trainings add column owner_id text'); } catch { /* kolom sudah ada */ }
 try { db.exec('alter table certificates add column owner_name text'); } catch { /* kolom sudah ada */ }
 try { db.exec('alter table payment_events add column resolved_at text'); } catch { /* kolom sudah ada */ }
+// Testimoni lama (satu per sertifikat) dipindah ke tabel yang membedakan kelas dan pengajar. SQLite tidak bisa mengganti primary key.
+if (!db.prepare('select 1 ok from pragma_table_info(\'testimonials\') where name = \'about\'').get()) db.exec([
+  'begin',
+  'create table testimonials_new (certificate_id text not null references certificates(id) on delete cascade, about text not null default \'class\', body text not null, status text not null default \'pending\', updated_at text not null, primary key (certificate_id, about))',
+  'insert into testimonials_new (certificate_id, body, status, updated_at) select certificate_id, body, status, updated_at from testimonials',
+  'drop table testimonials',
+  'alter table testimonials_new rename to testimonials',
+  'commit',
+].join(';'));
 
 const all = (sql, ...args) => db.prepare(sql).all(...args);
 const get = (sql, ...args) => db.prepare(sql).get(...args);
@@ -137,17 +146,19 @@ function state(user) {
         .map(e => ({ ...e, item_titles: JSON.parse(e.item_titles) }))
     : [];
   const certificates = user ? all('select s.* from certificates s left join classes c on c.id = s.class_id where s.user_id = ? or c.teacher_id = ? or ? order by s.held_at desc', uid, uid, admin ? 1 : 0) : [];
-  const reviews = all('select certificate_id, body, status from testimonials order by updated_at').filter(r => certificates.some(s => s.id === r.certificate_id));
+  const reviews = all('select certificate_id, about, body, status from testimonials order by updated_at').filter(r => certificates.some(s => s.id === r.certificate_id));
   return { user: user ?? null, trainings, classes, orders, certificates, testimonials: publicTestimonials(), reviews, events, people: admin ? all('select id, full_name from users order by full_name') : [], local: true };
 }
 
-const publicTestimonials = () => all('select t.body, s.recipient_name name, u.avatar_url, u.headline, s.training_title, c.training_id, c.teacher_id, s.teacher_name from testimonials t join certificates s on s.id = t.certificate_id join users u on u.id = s.user_id left join classes c on c.id = s.class_id where t.status = \'approved\' order by t.updated_at desc limit 200');
+const publicTestimonials = () => ['class', 'teacher'].flatMap(about => all('select t.about, t.updated_at, t.body, s.recipient_name name, u.avatar_url, u.headline, s.training_title, c.training_id, c.teacher_id, s.teacher_name from testimonials t join certificates s on s.id = t.certificate_id join users u on u.id = s.user_id left join classes c on c.id = s.class_id where t.status = \'approved\' and t.about = ? order by t.updated_at desc limit 200', about))
+  .sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(({ updated_at, ...t }) => t);
 // Sama dengan save_testimonial: isi kosong berarti dihapus, isi yang diubah harus disetujui lagi.
-function saveTestimonial(certificateId, value, user) {
+function saveTestimonial(certificateId, about, value, user) {
   if (!get('select 1 ok from certificates where id = ? and user_id = ?', certificateId, user.id)) fail(403, 'Testimoni hanya bisa ditulis peserta yang hadir.');
+  if (!['class', 'teacher'].includes(about)) fail(400, 'Jenis testimoni tidak dikenal.');
   const body = text(value, 'Testimoni', 500);
-  if (!body) run('delete from testimonials where certificate_id = ?', certificateId);
-  else run('insert into testimonials (certificate_id, body, updated_at) values (?,?,?) on conflict (certificate_id) do update set body = excluded.body, status = \'pending\', updated_at = excluded.updated_at where testimonials.body <> excluded.body', certificateId, body, now());
+  if (!body) run('delete from testimonials where certificate_id = ? and about = ?', certificateId, about);
+  else run('insert into testimonials (certificate_id, about, body, updated_at) values (?,?,?,?) on conflict (certificate_id, about) do update set body = excluded.body, status = \'pending\', updated_at = excluded.updated_at where testimonials.body <> excluded.body', certificateId, about, body, now());
   return { ok: true };
 }
 // Tiga fungsi ini sama dengan save_attendance, get_certificate, dan get_profile di migrasi Supabase.
@@ -299,12 +310,12 @@ function route(method, path, body, user, headers) {
   }
   if (resource === 'classes' && method === 'POST' && action === 'attendance') return saveAttendance(id, body.rows, needUser());
   if (resource === 'certificates' && method === 'GET' && id) return publicCertificate(id);
-  if (resource === 'certificates' && method === 'POST' && action === 'testimonial') return saveTestimonial(id, body.body, needUser());
+  if (resource === 'certificates' && method === 'POST' && action === 'testimonial') return saveTestimonial(id, body.about, body.body, needUser());
   if (method === 'GET' && path === '/testimonials') return publicTestimonials();
   if (resource === 'testimonials' && method === 'PATCH' && id) {
     needAdmin();
     if (!['approved', 'rejected'].includes(body.status)) fail(400, 'Status tidak dikenal.');
-    run('update testimonials set status = ? where certificate_id = ?', body.status, id);
+    run('update testimonials set status = ? where certificate_id = ? and about = ?', body.status, id, String(body.about ?? ''));
     return { ok: true };
   }
   if (resource === 'profiles' && method === 'GET' && id) return publicProfile(id);

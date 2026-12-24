@@ -1,5 +1,5 @@
 // Backend lokal (server/local.mjs), dipakai selama PUBLIC_SUPABASE_URL belum diisi.
-import type { Attendance, Class, Review, State } from './types';
+import type { About, Attendance, Class, Review, State } from './types';
 
 const API = (import.meta.env.PUBLIC_API_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const TOKEN_KEY = 'padepokan-token';
@@ -40,8 +40,8 @@ export const buy = (classId: string) => call('POST', '/orders', { class_id: clas
 export const cancelOrder = (id: string) => call('DELETE', '/orders/' + id);
 export const saveAttendance = (classId: string, rows: Attendance[]) => call('POST', '/classes/' + classId + '/attendance', { rows });
 export const hideCertificate = (id: string, hidden: boolean) => call('PATCH', '/certificates/' + id, { is_hidden: hidden });
-export const saveTestimonial = (certificateId: string, body: string) => call('POST', '/certificates/' + certificateId + '/testimonial', { body });
-export const setTestimonialStatus = (id: string, status: Review['status']) => call('PATCH', '/testimonials/' + id, { status });
+export const saveTestimonial = (certificateId: string, about: About, body: string) => call('POST', '/certificates/' + certificateId + '/testimonial', { about, body });
+export const setTestimonialStatus = (certificateId: string, about: About, status: Review['status']) => call('PATCH', '/testimonials/' + certificateId, { about, status });
 export const resolveEvent = (id: string) => call('POST', '/events/' + id + '/resolve');
 export const markPaid = (id: string) => call('POST', '/orders/' + id + '/paid');
 export const simulatePayment = (id: string) => call<{ matched?: string[] }>('POST', '/orders/' + id + '/simulate-payment', {});

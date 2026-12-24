@@ -1,6 +1,6 @@
 // Backend Supabase. Aturan aksesnya ada di supabase/migrations; berkas ini hanya memanggilnya.
 import { createClient } from '@supabase/supabase-js';
-import type { Attendance, Class, Review, State } from './types';
+import type { About, Attendance, Class, Review, State } from './types';
 
 const db = createClient(import.meta.env.PUBLIC_SUPABASE_URL || 'http://localhost', import.meta.env.PUBLIC_SUPABASE_KEY || '-', { auth: { flowType: 'pkce' } });
 
@@ -36,7 +36,7 @@ export async function getState(): Promise<State> {
     uid ? need(db.from('orders').select('*, buyer:profiles!buyer_id(full_name, avatar_url)').order('created_at', { ascending: false })) : [],
     uid ? need(db.from('certificates').select('*').order('held_at', { ascending: false })) : [],
     need(db.rpc('get_testimonials')),
-    uid ? need(db.from('testimonials').select('certificate_id, body, status').order('updated_at')) : [],
+    uid ? need(db.from('testimonials').select('certificate_id, about, body, status').order('updated_at')) : [],
   ]);
   const events = profile?.is_admin
     ? await need(db.from('payment_events').select('id, email, item_titles, grand_total, ref_id, created_at').is('matched_order_id', null).is('resolved_at', null).order('created_at', { ascending: false }))
@@ -104,8 +104,8 @@ export const cancelOrder = (id: string) => changed(db.from('orders').delete().eq
 export const markPaid = (id: string) => changed(db.from('orders').update({ status: 'paid', paid_at: new Date().toISOString() }).eq('id', id).select('id'));
 export const saveAttendance = async (classId: string, rows: Attendance[]) => { await need(db.rpc('save_attendance', { p_class: classId, p_rows: rows }).then(({ error }) => ({ data: true, error }))); };
 export const hideCertificate = (id: string, hidden: boolean) => changed(db.from('certificates').update({ is_hidden: hidden }).eq('id', id).select('id'));
-export const saveTestimonial = async (certificateId: string, body: string) => { await need(db.rpc('save_testimonial', { p_certificate: certificateId, p_body: body }).then(({ error }) => ({ data: true, error }))); };
-export const setTestimonialStatus = (id: string, status: Review['status']) => changed(db.from('testimonials').update({ status }).eq('certificate_id', id).select('certificate_id'));
+export const saveTestimonial = async (certificateId: string, about: About, body: string) => { await need(db.rpc('save_testimonial', { p_certificate: certificateId, p_body: body, p_about: about }).then(({ error }) => ({ data: true, error }))); };
+export const setTestimonialStatus = (certificateId: string, about: About, status: Review['status']) => changed(db.from('testimonials').update({ status }).eq('certificate_id', certificateId).eq('about', about).select('certificate_id'));
 export const resolveEvent = (id: string) => changed(db.from('payment_events').update({ resolved_at: new Date().toISOString() }).eq('id', id).select('id'));
 export const simulatePayment = async (_id: string): Promise<{ matched?: string[] }> => { throw new Error('Simulasi hanya ada di backend lokal.'); };
 

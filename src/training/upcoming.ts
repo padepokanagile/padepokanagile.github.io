@@ -52,7 +52,7 @@ load().then(classes => {
 }).catch(error => console.error(error)); // tombol ke halaman kelas tetap ada
 
 // Bagian testimoni baru muncul kalau sudah ada yang disetujui.
-getTestimonials().then(all => {
+getTestimonials('class').then(all => {
   if (!all.length) return;
   const section = document.getElementById('testimoni')!;
   const item = document.getElementById('testimonial-card') as HTMLTemplateElement;

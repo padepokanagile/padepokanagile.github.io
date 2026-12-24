@@ -33,7 +33,7 @@ const quotes = (list: Testimonial[]) => list.length ? `<h2>Kata peserta</h2><ul 
 
 // false kalau tidak ada training dengan alamat itu.
 export async function showTraining(page: HTMLElement, slug: string): Promise<boolean> {
-  const [t, testimonials] = await Promise.all([getTraining(slug), getTestimonials().catch(error => { console.error(error); return []; })]);
+  const [t, testimonials] = await Promise.all([getTraining(slug), getTestimonials('class').catch(error => { console.error(error); return []; })]);
   if (!t) return false;
   document.title = t.title + ' | Padepokan Agile';
   page.innerHTML = `${trainingIntro(t, `<h2>Jadwal kelas</h2>${schedule(t)}`)}

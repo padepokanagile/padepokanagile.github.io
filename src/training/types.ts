@@ -7,10 +7,11 @@ export interface Certificate { id: string; serial_no: number; class_id: string |
 export interface Attendance { user_id: string; attended: boolean; comment: string }
 export interface PublicCertificate extends Omit<Certificate, 'class_id' | 'user_id' | 'is_hidden'> { profile_id: string | null }
 export interface PublicProfile { full_name: string; avatar_url: string | null; headline: string | null; bio: string | null; linkedin_url: string | null; certificates: Pick<Certificate, 'id' | 'training_title' | 'held_at' | 'teacher_name'>[] }
-export interface Testimonial { body: string; name: string; avatar_url: string | null; headline: string | null; training_title: string; training_id: string | null; teacher_id: string | null; teacher_name: string }
+export type About = 'class' | 'teacher';
+export interface Testimonial { about: About; body: string; name: string; avatar_url: string | null; headline: string | null; training_title: string; training_id: string | null; teacher_id: string | null; teacher_name: string }
 export interface TrainingPage extends Pick<Training, 'id' | 'slug' | 'title' | 'description' | 'duration_minutes' | 'price_idr' | 'banner_url'> {
   owner_id: string; owner: { full_name: string; avatar_url: string | null; headline: string | null };
   classes: { id: string; starts_at: string; capacity: number; paid: number; teacher_id: string; teacher: { full_name: string; avatar_url: string | null; headline: string | null } }[];
 }
-export interface Review { certificate_id: string; body: string; status: 'pending' | 'approved' | 'rejected' }
+export interface Review { certificate_id: string; about: About; body: string; status: 'pending' | 'approved' | 'rejected' }
 export interface State { user: User | null; trainings: Training[]; classes: Class[]; orders: Order[]; certificates: Certificate[]; testimonials: Testimonial[]; reviews: Review[]; events: PaymentEvent[]; people: Pick<User, 'id' | 'full_name'>[]; local: boolean }
