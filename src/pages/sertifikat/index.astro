@@ -3,23 +3,24 @@ import Public from '../../Public.astro';
 ---
 <Public title="Sertifikat Partisipasi" description="Sertifikat partisipasi kelas online Padepokan Agile.">
 <script>
-  import { esc, getCertificate, longDate, pageId } from '../../training/public';
+  import { esc, getCertificate, longDate, pageId, reloadOnNewId } from '../../training/public';
   import { certificateNumber, certificatePdf, certificateSvg } from '../../training/certificate';
 
   const page = document.getElementById('page')!;
+  reloadOnNewId();
   const message = (title: string, text: string) => { page.innerHTML = `<h1>${title}</h1><p>${text}</p><p><a class="btn" href="/kelas/">Lihat kelas</a></p>`; };
 
   async function show() {
     const id = pageId();
     const c = await getCertificate(id);
     if (!c) return message('Sertifikat tidak ditemukan', 'Tautannya mungkin salah, atau sertifikatnya sudah dibatalkan oleh pengajar.');
-    const url = location.origin + '/sertifikat/?id=' + c.id;
+    const url = location.origin + '/sertifikat/#' + c.id;
     const svg = await certificateSvg(c, url);
     const name = `Sertifikat ${c.training_title} - ${c.recipient_name}`;
     document.title = name + ' | Padepokan Agile';
     page.innerHTML = `<h1>${esc(c.recipient_name)}</h1>
       <p class="muted">Hadir di kelas ${esc(c.training_title)}, ${longDate(c.held_at)}, bersama ${esc(c.teacher_name)}. Nomor ${certificateNumber(c)}.</p>
-      <div class="row"><button class="btn gold" id="pdf">Unduh PDF</button><button class="btn" id="copy">Salin tautan</button>${c.profile_id ? `<a href="/profil/?id=${esc(c.profile_id)}">Lihat profil ${esc(c.recipient_name)}</a>` : ''}</div>
+      <div class="row"><button class="btn gold" id="pdf">Unduh PDF</button><button class="btn" id="copy">Salin tautan</button>${c.profile_id ? `<a href="/profil/#${esc(c.profile_id)}">Lihat profil ${esc(c.recipient_name)}</a>` : ''}</div>
       <p class="muted" id="status" role="status"></p>
       <div class="sheet">${svg}</div>
       ${c.comment ? `<blockquote><b>Catatan dari fasilitator</b><br>${esc(c.comment)}</blockquote>` : ''}`;

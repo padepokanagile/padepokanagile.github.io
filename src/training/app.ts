@@ -169,7 +169,7 @@ function pastCard(c: Class) {
     <div class="info">${cardTop(c, t)}
     <button class="teacher" data-do="profile" data-id="${c.teacher_id}" aria-label="Lihat profil ${esc(c.teacher_name)}">${face(c.teacher_name, c.teacher_avatar, 48)}<div><span>Pengajar</span><strong>${esc(c.teacher_name)}</strong><i>Lihat profil</i></div></button></div>
     <div class="row"><span class="tag open">Selesai</span><span class="muted">${part(c.starts_at, { day: 'numeric', month: 'long', year: 'numeric' })}</span>${next ? `<button class="textlink" data-do="again" data-id="${t.id}">Lihat jadwal berikutnya</button>` : ''}</div>
-    ${cert ? `<a class="btn gold" href="/sertifikat/?id=${cert.id}" target="_blank" rel="noopener">Lihat sertifikat</a>` : '<p class="muted">Sertifikat terbit setelah pengajar mencatat kehadiranmu.</p>'}
+    ${cert ? `<a class="btn gold" href="/sertifikat/#${cert.id}" target="_blank" rel="noopener">Lihat sertifikat</a>` : '<p class="muted">Sertifikat terbit setelah pengajar mencatat kehadiranmu.</p>'}
     ${cert ? `${testimonialForm(cert.id, 'class', c.teacher_name)}${testimonialForm(cert.id, 'teacher', c.teacher_name)}
     <p class="muted">Keduanya opsional. Setelah disetujui admin, testimoni untuk kelas tampil di beranda dan halaman kelas, dan testimoni untuk pengajar tampil di profil pengajar, bersama nama, foto, dan peranmu.</p>` : ''}
   </article>`;
@@ -282,7 +282,7 @@ function attendance(c: Class, people: Order[]) {
       return `<li>${face(o.buyer_name, o.buyer_avatar, 32)}<div>
         <label class="check"><input type="checkbox" name="hadir:${o.buyer_id}" ${s ? 'checked' : ''}> <span>${esc(o.buyer_name)}<br><span class="muted">${esc(o.buyer_email)}</span></span></label>
         <textarea name="komentar:${o.buyer_id}" rows="2" maxlength="300" placeholder="Komentar untuk sertifikat (opsional)" aria-label="Komentar untuk ${esc(o.buyer_name)}">${esc(s?.comment)}</textarea>
-        ${s ? `<a class="textlink" href="/sertifikat/?id=${s.id}" target="_blank" rel="noopener">Lihat sertifikat</a>` : ''}
+        ${s ? `<a class="textlink" href="/sertifikat/#${s.id}" target="_blank" rel="noopener">Lihat sertifikat</a>` : ''}
       </div></li>`; }).join('')}</ul>
     <div class="row"><button class="btn gold">Simpan kehadiran</button>${people.length > 1 ? '<button type="button" class="btn ghost" data-do="check-all">Centang semua</button>' : ''}</div>
   </form>`;
@@ -312,11 +312,11 @@ function myCertificates() {
   const mine = state!.certificates.filter(s => s.user_id === state!.user!.id);
   const shown = mine.some(s => !s.is_hidden);
   return `<h2>Sertifikat saya</h2>
-    ${mine.length ? `<p class="muted">${shown ? `Sertifikat yang tampil bisa dilihat siapa pun di <a class="textlink" href="/profil/?id=${state!.user!.id}" target="_blank" rel="noopener">profil publikmu</a>, bersama nama, foto, peran, bio, dan LinkedIn-mu.` : 'Semua sertifikatmu disembunyikan dari profil publik.'} Sertifikat yang disembunyikan tetap bisa dibuka lewat tautannya.</p>
+    ${mine.length ? `<p class="muted">${shown ? `Sertifikat yang tampil bisa dilihat siapa pun di <a class="textlink" href="/profil/#${state!.user!.id}" target="_blank" rel="noopener">profil publikmu</a>, bersama nama, foto, peran, bio, dan LinkedIn-mu.` : 'Semua sertifikatmu disembunyikan dari profil publik.'} Sertifikat yang disembunyikan tetap bisa dibuka lewat tautannya.</p>
     <table>${mine.map(s => `<tr>
       <td><b>${esc(s.training_title)}</b><br><span class="muted">${part(s.held_at, { day: 'numeric', month: 'long', year: 'numeric' })} · ${esc(s.teacher_name)}</span></td>
       <td><span class="tag ${s.is_hidden ? 'cancelled' : 'open'}">${s.is_hidden ? 'Disembunyikan' : 'Tampil'}</span></td>
-      <td><div class="row"><a class="btn ghost" href="/sertifikat/?id=${s.id}" target="_blank" rel="noopener">Lihat</a><button class="btn ghost" data-do="${s.is_hidden ? 'show-cert' : 'hide-cert'}" data-id="${s.id}">${s.is_hidden ? 'Tampilkan' : 'Sembunyikan'}</button></div></td>
+      <td><div class="row"><a class="btn ghost" href="/sertifikat/#${s.id}" target="_blank" rel="noopener">Lihat</a><button class="btn ghost" data-do="${s.is_hidden ? 'show-cert' : 'hide-cert'}" data-id="${s.id}">${s.is_hidden ? 'Tampilkan' : 'Sembunyikan'}</button></div></td>
     </tr>`).join('')}</table>` : '<p class="empty">Belum ada. Sertifikat terbit setelah pengajar mencatat kehadiranmu.</p>'}`;
 }
 
