@@ -1,9 +1,9 @@
 // Halaman satu training. trainingIntro dipakai saat build dan di browser, jadi tidak boleh menyentuh DOM.
 import { esc, getTestimonials, getTraining } from './public';
 import { wantToBuy } from './purchase';
+import { rich, summary } from './rich-text';
 import type { Testimonial, TrainingPage } from './types';
 
-export const summary = (description: string) => description.replace(/\s*\[contoh\]$/, '').trim();
 const rupiah = (n: number) => 'Rp' + n.toLocaleString('id-ID');
 
 const photo = (src: string | null, size: number) => /^(https:\/\/|\/avatars\/)/.test(src ?? '') ? `<img class="avatar" width="${size}" height="${size}" src="${esc(src)}" alt="" referrerpolicy="no-referrer">` : '';
@@ -14,7 +14,7 @@ export function trainingIntro(t: Omit<TrainingPage, 'classes'>, schedule: string
   return `${banner}<h1>${esc(t.title)}</h1>
     <p class="facts"><b>${rupiah(t.price_idr)}</b> per orang · ${t.duration_minutes} menit · online</p>
     ${schedule}
-    ${summary(t.description) ? `<h2>Tentang kelas ini</h2><p class="bio">${esc(summary(t.description))}</p>` : ''}
+    ${summary(t.description) ? `<h2>Tentang kelas ini</h2><div class="rich">${rich(summary(t.description))}</div>` : ''}
     <a class="teacher" href="/profil/#${esc(t.owner_id)}">${photo(t.owner.avatar_url, 40)}<span>${esc(t.owner.full_name)}<small>Product Owner, penanggung jawab isi training ini</small></span></a>`;
 }
 

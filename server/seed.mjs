@@ -31,7 +31,7 @@ for (const id of old) {
   run('delete from classes where teacher_id = ?', id);
   run('delete from users where id = ?', id);
 }
-run("delete from trainings where description like '%[contoh]'");
+run("delete from trainings where description like '%[contoh]%'");
 run("delete from payment_events where message_id like 'CONTOH_%'");
 
 const user = (name, slug, headline = null, bio = null) => {

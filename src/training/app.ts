@@ -4,6 +4,8 @@ import videoIcon from 'bootstrap-icons/icons/camera-video.svg?raw';
 import linkedinIcon from 'bootstrap-icons/icons/linkedin.svg?raw';
 import * as backend from './backend';
 import { bannerField, type BannerField } from './banner-field';
+import { richField, type RichField } from './rich-field';
+import { rich, summary } from './rich-text';
 import { signatureField, type SignatureField } from './signature-field';
 import { forgetWish, wantToBuy, wish } from './purchase';
 import type { About, Class, Order, State, Testimonial, Training } from './types';
@@ -18,6 +20,7 @@ let tab = location.hash.slice(1) || 'jadwal';
 let notice: { text: string; bad?: boolean } | null = null;
 let editing: string | null = null;
 let bannerInput: BannerField | null = null; // dipertahankan saat halaman digambar ulang, supaya gambar pilihan tidak hilang
+let descriptionInput: RichField | null = null; // sama seperti bannerInput
 let signatureInput: SignatureField | null = null; // sama seperti bannerInput
 let resigning = false; // sedang mengganti tanda tangan yang sudah ada
 let paying: string | null = null; // kelas yang pembayarannya sedang tampil di pop-up
@@ -136,7 +139,7 @@ function classCard(c: Class) {
     ${banner(t)}
     <div class="info">${cardTop(c, t)}
     <button class="teacher" data-do="profile" data-id="${c.teacher_id}" aria-label="Lihat profil ${esc(c.teacher_name)}">${face(c.teacher_name, c.teacher_avatar, 48)}<div><span>Pengajar</span><strong>${esc(c.teacher_name)}</strong>${c.teacher_headline ? `<em>${esc(c.teacher_headline)}</em>` : ''}<i>Lihat profil</i></div></button></div>
-    ${t.description ? `<p class="desc">${esc(t.description.replace(/\s*\[contoh\]$/, ''))}</p>` : ''}
+    ${summary(t.description) ? `<div class="desc rich">${rich(summary(t.description))}</div>` : ''}
     <div class="seats"><div class="bar"><i style="width:${Math.min(100, Math.round(c.paid / c.capacity * 100))}%"></i></div><span>${full ? 'Semua kursi terisi' : `Sisa ${left} dari ${c.capacity} kursi`}</span></div>
     ${action}
   </article>`;
@@ -267,7 +270,7 @@ function viewSchedule() {
         ${banner(t)}
         <h3>${pageLink(t)}</h3>
         <p class="meta">${icon(clockIcon)}${t.duration_minutes} menit · ${rupiah(t.price_idr)}</p>
-        ${t.description ? `<p class="desc">${esc(t.description.replace(/\s*\[contoh\]$/, ''))}</p>` : ''}
+        ${summary(t.description) ? `<div class="desc rich">${rich(summary(t.description))}</div>` : ''}
         <button class="btn ghost" data-do="open-class">Buka kelas untuk training ini</button>
       </article>`).join('')}</div>` : ''}`;
 }
@@ -396,7 +399,7 @@ function trainingForm(t?: Training) {
   return `<h2 id="form-training">${t ? 'Ubah training' : 'Buat training'}</h2>
     <form class="form panel" data-form="training" data-key="${t?.id ?? ''}">
       <label>Judul<input name="title" required maxlength="200" value="${esc(t?.title)}"></label>
-      <label>Deskripsi<textarea name="description" rows="3">${esc(t?.description)}</textarea></label>
+      <div id="description-input"></div>
       <div id="banner-input"></div>
       <label>Durasi (menit)<input type="number" name="duration_minutes" min="1" required value="${t?.duration_minutes ?? 60}"></label>
       ${admin ? `<label>Harga (Rp)<input type="number" name="price_idr" min="1" required value="${t?.price_idr ?? 75000}"></label>
@@ -503,6 +506,10 @@ function render() {
   if (!slot) bannerInput = null;
   else if (bannerInput?.key !== key) bannerInput = bannerField(key, training(key)?.banner_url ?? null);
   if (slot) slot.append(bannerInput!.element);
+  const about = document.getElementById('description-input');
+  if (!about) descriptionInput = null;
+  else if (descriptionInput?.key !== key) descriptionInput = richField(key, 'Deskripsi', training(key)?.description ?? '');
+  if (about) about.append(descriptionInput!.element);
   document.getElementById('signature-input')?.append((signatureInput ??= signatureField()).element);
 }
 
@@ -619,7 +626,7 @@ document.addEventListener('submit', event => {
     // Isian datetime-local dibaca sebagai WIB, di mana pun perangkat penggunanya berada.
     act(() => backend.createClass({ ...values, capacity: Number(values.capacity), starts_at: new Date(values.starts_at + ':00+07:00').toISOString() }), 'Kelas diajukan. Menunggu persetujuan admin.', form);
   } else if (form.dataset.form === 'training') {
-    const input: Record<string, unknown> = { ...values, duration_minutes: Number(values.duration_minutes), ...(state?.user?.is_admin ? { price_idr: Number(values.price_idr), is_published: 'is_published' in values } : {}) };
+    const input: Record<string, unknown> = { ...values, description: descriptionInput?.value() ?? '', duration_minutes: Number(values.duration_minutes), ...(state?.user?.is_admin ? { price_idr: Number(values.price_idr), is_published: 'is_published' in values } : {}) };
     const id = editing;
     act(async () => {
       const image = await bannerInput?.value();
@@ -635,6 +642,7 @@ document.addEventListener('submit', event => {
       if (image !== undefined && old) await backend.removeBanner(old);
       editing = null;
       bannerInput = null;
+      descriptionInput = null;
     }, id ? 'Training diperbarui.' : 'Training dibuat.', form);
   }
 });
