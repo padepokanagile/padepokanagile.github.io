@@ -4,6 +4,7 @@ import videoIcon from 'bootstrap-icons/icons/camera-video.svg?raw';
 import linkedinIcon from 'bootstrap-icons/icons/linkedin.svg?raw';
 import * as backend from './backend';
 import { bannerField, type BannerField } from './banner-field';
+import { signatureField, type SignatureField } from './signature-field';
 import { forgetWish, wantToBuy, wish } from './purchase';
 import type { About, Class, Order, State, Testimonial, Training } from './types';
 
@@ -17,6 +18,8 @@ let tab = location.hash.slice(1) || 'jadwal';
 let notice: { text: string; bad?: boolean } | null = null;
 let editing: string | null = null;
 let bannerInput: BannerField | null = null; // dipertahankan saat halaman digambar ulang, supaya gambar pilihan tidak hilang
+let signatureInput: SignatureField | null = null; // sama seperti bannerInput
+let resigning = false; // sedang mengganti tanda tangan yang sudah ada
 let paying: string | null = null; // kelas yang pembayarannya sedang tampil di pop-up
 let filter = '';
 let day = ''; // tanggal terpilih di kalender, YYYY-MM-DD (WIB)
@@ -285,6 +288,25 @@ function attendance(c: Class, people: Order[]) {
   </form>`;
 }
 
+const signatureOf = (userId: string) => state!.signatures.find(s => s.user_id === userId);
+const signatureImage = (src: string | null | undefined, name: string) => /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(src ?? '') ? `<img class="signature" src="${src}" alt="Tanda tangan ${esc(name)}">` : '';
+
+// Tanda tangan pengajar dan Product Owner. Yang lama tetap tercetak sampai penggantinya disetujui.
+function signaturePanel() {
+  const user = state!.user!, s = signatureOf(user.id);
+  const asking = resigning || !(s?.image || s?.draft);
+  const shown = s?.draft ?? s?.image;
+  return `<h2 id="tanda-tangan">Tanda tangan saya</h2>
+    <div class="form panel">
+      <p class="muted">Tanda tanganmu tercetak di sertifikat peserta sebagai pengajar atau Product Owner, setelah diperiksa admin. Siapa pun yang punya tautan sertifikatnya bisa melihatnya.</p>
+      ${s?.rejected ? '<p><span class="tag cancelled">Ditolak admin</span> Kirim lagi tanda tangan yang jelas dan sesuai dengan namamu.</p>' : ''}
+      ${shown && !asking ? `<p><span class="tag ${s!.draft ? '' : 'open'}">${s!.draft ? 'Menunggu persetujuan admin' : 'Disetujui'}</span></p>${signatureImage(shown, user.full_name)}
+        <div class="row"><button class="btn ghost" data-do="resign">Ganti tanda tangan</button></div>` : ''}
+      ${asking ? `<form class="form" data-form="signature"><p class="muted">Gambar di kotak ini, atau pilih foto tanda tangan bertinta gelap di kertas putih.</p><div id="signature-input"></div>
+        <div class="row"><button class="btn gold">Kirim tanda tangan</button>${resigning ? '<button type="button" class="btn ghost" data-do="keep-signature">Batal</button>' : ''}</div></form>` : ''}
+    </div>`;
+}
+
 // Sertifikat milik pengguna, di bagian Profil saya.
 function myCertificates() {
   const mine = state!.certificates.filter(s => s.user_id === state!.user!.id);
@@ -308,7 +330,8 @@ function viewOwned(owned: Training[]) {
       <td><span class="tag ${t.is_published ? 'open' : 'cancelled'}">${t.is_published ? 'Tampil' : 'Draf'}</span></td>
       <td><div class="row"><button class="btn ghost" data-do="edit" data-id="${t.id}">Ubah isi</button>${t.is_published ? `<a class="textlink" href="/kelas/${esc(t.slug)}/" target="_blank" rel="noopener">Lihat halaman</a>` : ''}</div></td>
     </tr>`).join('')}</table>
-    ${t ? trainingForm(t) : ''}`;
+    ${t ? trainingForm(t) : ''}
+    ${signaturePanel()}`;
 }
 
 function viewMine() {
@@ -344,8 +367,9 @@ function viewMine() {
           ${c.status !== 'cancelled' && !finished(c) ? `<button class="btn ghost" data-do="cancel-class" data-id="${c.id}">Batalkan kelas</button>` : ''}
         </div>
       </article>`; }).join('')}</div>` : '<p class="empty">Kamu belum membuka kelas.</p>'}
+    ${signaturePanel()}
     <h2>Buka kelas baru</h2>
-    ${published.length ? `<form class="form panel" data-form="class">
+    ${!(signatureOf(user.id)?.image || signatureOf(user.id)?.draft) ? '<p class="empty">Kirim tanda tanganmu dulu di atas. Setelah itu kamu bisa langsung mengajukan kelas.</p>' : published.length ? `<form class="form panel" data-form="class">
       <label>Training<select name="training_id" required>${published.map(t => `<option value="${t.id}">${esc(t.title)} (${t.duration_minutes} menit, ${rupiah(t.price_idr)})</option>`).join('')}</select></label>
       <label>Waktu mulai (WIB)<input type="datetime-local" name="starts_at" required></label>
       <label>Kuota peserta<input type="number" name="capacity" min="1" value="20" required></label>
@@ -363,6 +387,7 @@ function waiting() {
   };
 }
 
+const pendingSignatures = () => state!.signatures.filter(s => s.draft);
 const pendingReviews = () => state!.reviews.filter(r => r.status === 'pending');
 
 // Formulir lengkap untuk admin; Product Owner hanya mendapat isian kontennya.
@@ -389,10 +414,17 @@ function viewAdmin() {
   const t = editing ? training(editing) : undefined;
   const { pendingClasses, pendingOrders } = waiting();
   const describe = (classId: string) => { const c = state!.classes.find(c => c.id === classId); return c ? esc(training(c.training_id)?.title) + ', ' + when(c.starts_at) : ''; };
-  return `<h2>Kelas yang menunggu persetujuan</h2>
+  const pendingSigns = pendingSignatures();
+  return `${pendingSigns.length ? `<h2>Tanda tangan yang menunggu persetujuan</h2>
+    <p class="muted">Periksa apakah tanda tangannya terbaca dan cocok dengan orangnya. Setelah disetujui, tanda tangan ini tercetak di sertifikat kelasnya.</p>
+    <table>${pendingSigns.map(s => { const name = state!.people.find(p => p.id === s.user_id)?.full_name ?? ''; return `<tr>
+      <td><b>${esc(name)}</b>${s.image ? '<br><span class="muted">Mengganti yang sudah disetujui</span>' : ''}</td><td>${signatureImage(s.draft, name)}</td>
+      <td><div class="row"><button class="btn" data-do="approve-signature" data-id="${s.user_id}">Setujui</button><button class="btn ghost" data-do="reject-signature" data-id="${s.user_id}">Tolak</button></div></td>
+    </tr>`; }).join('')}</table>` : ''}
+    <h2>Kelas yang menunggu persetujuan</h2>
     ${pendingClasses.length ? `<table>${pendingClasses.map(c => `<tr>
-      <td><div class="who">${face(c.teacher_name, c.teacher_avatar, 40)}<div><b>${esc(training(c.training_id)?.title)}</b><br><span class="muted">${when(c.starts_at)} · ${esc(c.teacher_name)} · kuota ${c.capacity}</span></div></div></td>
-      <td><div class="row"><button class="btn" data-do="approve" data-id="${c.id}">Setujui</button><button class="btn ghost" data-do="cancel-class" data-id="${c.id}">Tolak</button></div></td>
+      <td><div class="who">${face(c.teacher_name, c.teacher_avatar, 40)}<div><b>${esc(training(c.training_id)?.title)}</b><br><span class="muted">${when(c.starts_at)} · ${esc(c.teacher_name)} · kuota ${c.capacity}</span>${signatureOf(c.teacher_id)?.image ? '' : `<br><span class="tag">${signatureOf(c.teacher_id)?.draft ? 'Periksa tanda tangannya dulu' : 'Pengajar belum mengirim tanda tangan'}</span>`}</div></div></td>
+      <td><div class="row"><button class="btn" data-do="approve" data-id="${c.id}" ${signatureOf(c.teacher_id)?.image ? '' : 'disabled'}>Setujui</button><button class="btn ghost" data-do="cancel-class" data-id="${c.id}">Tolak</button></div></td>
     </tr>`).join('')}</table>` : '<p class="empty">Tidak ada.</p>'}
     <h2>Pesanan yang belum dibayar</h2>
     ${pendingOrders.length ? `<table>${pendingOrders.map(o => `<tr>
@@ -454,7 +486,7 @@ function render() {
   heroExtra.innerHTML = open.length ? calendar(open) : '';
   if (focused?.do) heroExtra.querySelector<HTMLElement>(`[data-do="${focused.do}"][data-id="${focused.id}"]`)?.focus();
   const { pendingClasses, pendingOrders } = waiting();
-  const pendingCount = pendingClasses.length + pendingOrders.length + state.events.length + (user?.is_admin ? pendingReviews().length : 0);
+  const pendingCount = pendingClasses.length + pendingOrders.length + state.events.length + (user?.is_admin ? pendingReviews().length + pendingSignatures().length : 0);
   const tabs = [['jadwal', 'Jadwal'], ['saya', 'Kelas saya'], ...(user?.is_admin ? [['admin', 'Admin' + (pendingCount ? ` <i>${pendingCount}</i>` : '')]] : [])];
   const login = !state.local ? `<h2>Masuk</h2><p class="muted">Pakai akun Google-mu untuk mendaftar atau membuka kelas.</p><button class="btn gold" data-do="login">Masuk dengan Google</button>` : `<h2>Masuk</h2>
     <p class="muted">Backend lokal belum tersambung ke Google. Untuk sementara, masuk dengan email apa saja; pengguna pertama otomatis menjadi admin.</p>
@@ -471,6 +503,7 @@ function render() {
   if (!slot) bannerInput = null;
   else if (bannerInput?.key !== key) bannerInput = bannerField(key, training(key)?.banner_url ?? null);
   if (slot) slot.append(bannerInput!.element);
+  document.getElementById('signature-input')?.append((signatureInput ??= signatureField()).element);
 }
 
 async function refresh() {
@@ -518,7 +551,7 @@ document.addEventListener('click', event => {
     case 'mine': mine = id as typeof mine; notice = null; render(); break;
     case 'profile': showProfile(id); break;
     case 'close-profile': dialog.close(); break;
-    case 'open-class': tab = 'saya'; mine = 'ajar'; history.replaceState(null, '', '#saya'); notice = null; render(); document.querySelector('form[data-form=class]')?.scrollIntoView({ behavior: 'smooth' }); break;
+    case 'open-class': tab = 'saya'; mine = 'ajar'; history.replaceState(null, '', '#saya'); notice = null; render(); (document.querySelector('form[data-form=class]') ?? document.getElementById('tanda-tangan'))?.scrollIntoView({ behavior: 'smooth' }); break;
     case 'login':
       if (state?.local === false) act(backend.loginGoogle);
       else { tab = 'masuk'; history.replaceState(null, '', '#masuk'); notice = null; render(); }
@@ -528,7 +561,7 @@ document.addEventListener('click', event => {
       return { text: paid ? 'Pembayaran sudah kami terima. Kamu sudah terdaftar.' : 'Pembayaran belum kami terima. Tunggu sebentar, lalu cek lagi.' };
     }); break;
     case 'resolve': act(() => backend.resolveEvent(id), 'Pembayaran ditandai sudah ditangani.'); break;
-    case 'logout': act(async () => { await backend.logout(); mine = 'ikuti'; editing = null; filter = ''; day = ''; }); break;
+    case 'logout': act(async () => { await backend.logout(); signatureInput = null; resigning = false; mine = 'ikuti'; editing = null; filter = ''; day = ''; }); break;
     case 'buy':
       if (!state?.user) { wantToBuy(id, true); tab = 'masuk'; notice = { text: 'Masuk dulu untuk mendaftar kelas.' }; render(); break; }
       act(async () => { await backend.buy(id); paying = id; }); break;
@@ -546,6 +579,13 @@ document.addEventListener('click', event => {
     case 'check-all': target.closest('form')?.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach(box => { box.checked = true; }); break;
     case 'hide-cert': act(() => backend.hideCertificate(id, true), 'Sertifikat disembunyikan dari profil publikmu.'); break;
     case 'show-cert': act(() => backend.hideCertificate(id, false), 'Sertifikat tampil di profil publikmu.'); break;
+    case 'resign': resigning = true; signatureInput = null; notice = null; render(); break;
+    case 'keep-signature': resigning = false; signatureInput = null; notice = null; render(); break;
+    case 'approve-signature': case 'reject-signature': {
+      const s = signatureOf(id), approve = target.dataset.do === 'approve-signature';
+      if (s) act(() => backend.reviewSignature(id, s.submitted_at, approve), approve ? 'Tanda tangan disetujui.' : 'Tanda tangan ditolak. Pemiliknya bisa mengirim lagi.');
+      break;
+    }
     case 'approve-testimonial': act(() => backend.setTestimonialStatus(...testimonialKey(id), 'approved'), 'Testimoni tampil di situs.'); break;
     case 'reject-testimonial': act(() => backend.setTestimonialStatus(...testimonialKey(id), 'rejected'), 'Testimoni tidak ditampilkan.'); break;
     case 'delete-testimonial': if (confirm('Hapus testimoni ini?')) act(() => backend.saveTestimonial(...testimonialKey(id), ''), 'Testimoni dihapus.', target.closest('form') ?? undefined); break;
@@ -571,6 +611,8 @@ document.addEventListener('submit', event => {
     act(() => backend.saveAttendance(classId, rows), 'Kehadiran disimpan.', form);
   } else if (form.dataset.form === 'testimonial') {
     act(() => backend.saveTestimonial(...testimonialKey(form.dataset.key!), values.body), 'Terima kasih. Testimonimu tampil setelah disetujui admin.', form);
+  } else if (form.dataset.form === 'signature') {
+    act(async () => { await backend.submitSignature(signatureInput!.value()); signatureInput = null; resigning = false; }, 'Tanda tangan dikirim. Admin akan memeriksanya.');
   } else if (form.dataset.form === 'login') {
     act(() => backend.login(values.email, values.name)).then(() => { if (state?.user) { tab = 'jadwal'; history.replaceState(null, '', '#jadwal'); render(); resumePurchase(); } });
   } else if (form.dataset.form === 'class') {

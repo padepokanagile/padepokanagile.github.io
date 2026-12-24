@@ -27,7 +27,7 @@ const blank = (value: unknown) => String(value ?? '').trim() || null;
 export async function getState(): Promise<State> {
   const { data: { session } } = await db.auth.getSession();
   const uid = session?.user.id;
-  const [profile, trainings, classes, counts, rooms, orders, certificates, testimonials, reviews] = await Promise.all([
+  const [profile, trainings, classes, counts, rooms, orders, certificates, testimonials, reviews, signatures] = await Promise.all([
     uid ? need(db.from('profiles').select('id, full_name, is_admin, avatar_url, headline, bio, linkedin_url').eq('id', uid).single()) : null,
     need(db.from('trainings').select('*').order('title')),
     need(db.from('classes').select('*, teacher:profiles!teacher_id(full_name, avatar_url, headline, bio, linkedin_url)').order('starts_at')),
@@ -37,6 +37,7 @@ export async function getState(): Promise<State> {
     uid ? need(db.from('certificates').select('*').order('held_at', { ascending: false })) : [],
     need(db.rpc('get_testimonials')),
     uid ? need(db.from('testimonials').select('certificate_id, about, body, status').order('updated_at')) : [],
+    uid ? need(db.from('signatures').select('*').order('submitted_at')) : [],
   ]);
   const events = profile?.is_admin
     ? await need(db.from('payment_events').select('id, email, item_titles, grand_total, ref_id, created_at').is('matched_order_id', null).is('resolved_at', null).order('created_at', { ascending: false }))
@@ -56,6 +57,7 @@ export async function getState(): Promise<State> {
     certificates: certificates as any[],
     testimonials: testimonials as any[],
     reviews: reviews as any[],
+    signatures: signatures as any[],
     events: events as any[],
     people: people as any[],
     local: false,
@@ -106,6 +108,8 @@ export const saveAttendance = async (classId: string, rows: Attendance[]) => { a
 export const hideCertificate = (id: string, hidden: boolean) => changed(db.from('certificates').update({ is_hidden: hidden }).eq('id', id).select('id'));
 export const saveTestimonial = async (certificateId: string, about: About, body: string) => { await need(db.rpc('save_testimonial', { p_certificate: certificateId, p_body: body, p_about: about }).then(({ error }) => ({ data: true, error }))); };
 export const setTestimonialStatus = (certificateId: string, about: About, status: Review['status']) => changed(db.from('testimonials').update({ status }).eq('certificate_id', certificateId).eq('about', about).select('certificate_id'));
+export const submitSignature = async (image: string) => { await need(db.rpc('submit_signature', { p_image: image }).then(({ error }) => ({ data: true, error }))); };
+export const reviewSignature = async (userId: string, submittedAt: string, approve: boolean) => { await need(db.rpc('review_signature', { p_user: userId, p_submitted_at: submittedAt, p_approve: approve }).then(({ error }) => ({ data: true, error }))); };
 export const resolveEvent = (id: string) => changed(db.from('payment_events').update({ resolved_at: new Date().toISOString() }).eq('id', id).select('id'));
 export const simulatePayment = async (_id: string): Promise<{ matched?: string[] }> => { throw new Error('Simulasi hanya ada di backend lokal.'); };
 

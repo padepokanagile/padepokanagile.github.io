@@ -5,6 +5,7 @@ import montserrat600 from '@fontsource/montserrat/files/montserrat-latin-600-nor
 import montserrat700 from '@fontsource/montserrat/files/montserrat-latin-700-normal.woff2?url';
 import lato400 from '@fontsource/lato/files/lato-latin-400-normal.woff2?url';
 import lato700 from '@fontsource/lato/files/lato-latin-700-normal.woff2?url';
+import headSignature from './ttd-harindra.png?url';
 import { esc, longDate } from './public';
 import type { PublicCertificate } from './types';
 
@@ -56,6 +57,15 @@ let logo: Promise<string> | undefined;
 const loadLogo = () => logo ??= asset('/logo.svg').then(r => r.text()).then(svg => svg.slice(svg.indexOf('<svg'))
   .replace(/ width="[^"]*"/, ' x="22" y="62" width="106"').replace(/ height="[^"]*"/, ' height="108"')).catch(error => { console.error(error); return ''; });
 
+// Gambar tanda tangan juga ditanam, dengan alasan yang sama. Kalau gagal dimuat, kolomnya kosong.
+let head: Promise<string> | undefined;
+const loadHead = () => head ??= asset(headSignature).then(r => r.blob()).then(blob => new Promise<string>((done, failed) => {
+  const reader = new FileReader();
+  reader.onload = () => done(String(reader.result));
+  reader.onerror = () => failed(reader.error);
+  reader.readAsDataURL(blob);
+})).catch(error => { console.error(error); return ''; });
+
 const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 // Contoh: 001/PA-KLS/XII/2026, dengan bulan dan tahun kelasnya (WIB).
 export function certificateNumber(c: PublicCertificate) {
@@ -72,26 +82,29 @@ function qr(url: string, x: number, y: number, size: number) {
 // Penanda tangan tetap di setiap sertifikat.
 const HEAD_SIGNER = 'Harindra W Pradhana', HEAD_ROLE = 'Padepokan Agile';
 // Tiga nama, atau dua kalau Product Owner training juga pengajar kelasnya (owner_name kosong).
-export function signers(c: PublicCertificate): [name: string, role: string][] {
-  return [[HEAD_SIGNER, HEAD_ROLE], ...(c.owner_name ? [[c.owner_name, 'Product Owner'], [c.teacher_name, 'Fasilitator']] : [[c.teacher_name, 'Product Owner & Fasilitator']]) as [string, string][]];
+type Signer = [name: string, role: string, signature: string | null | undefined];
+function signers(c: PublicCertificate, headImage: string): Signer[] {
+  const teacher = (role: string): Signer => [c.teacher_name, role, c.teacher_signature];
+  return [[HEAD_SIGNER, HEAD_ROLE, headImage], ...(c.owner_name ? [[c.owner_name, 'Product Owner', c.owner_signature] as Signer, teacher('Fasilitator')] : [teacher('Product Owner & Fasilitator')])];
 }
 
 export async function certificateSvg(c: PublicCertificate, url: string): Promise<string> {
-  const [css, mark] = await Promise.all([loadFonts(), loadLogo()]);
+  const [css, mark, headImage] = await Promise.all([loadFonts(), loadLogo(), loadHead()]);
   const text = (y: number, size: number, value: string, color: string, font = BODY, weight = 400, x = LEFT, more = '') =>
     `<text x="${x}" y="${y}" font-size="${size}" font-family="${font}" font-weight="${weight}" fill="${color}" ${more}>${esc(value)}</text>`;
   let name = fit(c.recipient_name, 57, 30, TEXT, 1, '700 ' + HEAD);
   if (name.lines.length > 1) name = fit(c.recipient_name, 27, 12, TEXT, 2, '700 ' + HEAD);
   const title = fit('Telah mengikuti Kelas ' + c.training_title, 27, 17, TEXT, 2, '600 ' + HEAD);
   const comment = c.comment ? fit(`“${c.comment.trim()}”`, 18, 15, TEXT, 4) : null;
-  const people = signers(c);
+  const people = signers(c, headImage);
   const gap = 24, column = Math.min(290, (741 - gap * (people.length - 1)) / people.length);
-  const signatures = people.map(([who, role], i) => {
+  const signatures = (room: number) => people.map(([who, role, image], i) => {
     const x = 193 + i * (column + (people.length === 2 ? 60 : gap));
     let label = fit(who, 17, 14, column, 1, '700 ' + HEAD);
     if (label.lines.length > 1) label = fit(who, 14, 9, column, 2, '700 ' + HEAD);
     const last = 667 + (label.lines.length - 1) * (label.size + 3);
-    return `<path d="M${x} 641h${column}" stroke="${NAVY}" stroke-width="2"/>` + label.lines.map((line, n) => text(667 + n * (label.size + 3), label.size, line, NAVY, HEAD, 700, x)).join('')
+    const drawn = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(image ?? '') ? `<image x="${x + 8}" y="${638 - room}" width="${Math.min(column - 16, 190)}" height="${room}" preserveAspectRatio="xMinYMax meet" href="${image}"/>` : '';
+    return drawn + `<path d="M${x} 641h${column}" stroke="${NAVY}" stroke-width="2"/>` + label.lines.map((line, n) => text(667 + n * (label.size + 3), label.size, line, NAVY, HEAD, 700, x)).join('')
       + text(last + 24, 16, role, BLUE, BODY, 400, x);
   }).join('');
 
@@ -121,7 +134,7 @@ export async function certificateSvg(c: PublicCertificate, url: string): Promise
     ${name.lines.map((line, i) => text(266 - (name.lines.length - 1 - i) * (name.size + 3), name.size, line, NAVY, HEAD, 700)).join('')}
     <path d="M193 290h741" stroke="${NAVY}" stroke-width="2"/>
     ${middle.join('')}
-    ${signatures}
+    ${signatures(Math.min(88, 638 - (y + 25) - 10))}
     ${text(740, 13.2, 'Sertifikat partisipasi ini menyatakan kehadiran dan keikutsertaan, bukan sertifikasi kompetensi.', '#5a6b87')}
     ${qr(url, 945, 587, 145)}
     <rect y="762" width="${W}" height="32" fill="${NAVY}"/>

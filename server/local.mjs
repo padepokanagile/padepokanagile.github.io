@@ -21,6 +21,7 @@ db.exec([
   'create table if not exists orders (id text primary key, class_id text not null references classes(id) on delete cascade, buyer_id text not null references users(id), buyer_email text not null, amount_idr integer not null, status text not null default \'pending\', lynk_ref_id text, paid_at text, created_at text not null, unique (class_id, buyer_id))',
   'create table if not exists certificates (id text primary key, serial_no integer not null, class_id text references classes(id) on delete set null, user_id text not null references users(id) on delete cascade, recipient_name text not null, training_title text not null, duration_minutes integer not null, held_at text not null, teacher_name text not null, comment text, is_hidden integer not null default 0, issued_at text not null, unique (class_id, user_id))',
   'create table if not exists testimonials (certificate_id text not null references certificates(id) on delete cascade, about text not null default \'class\', body text not null, status text not null default \'pending\', updated_at text not null, primary key (certificate_id, about))',
+  'create table if not exists signatures (user_id text primary key references users(id) on delete cascade, image text, draft text, rejected integer not null default 0, submitted_at text not null)',
   'create table if not exists payment_events (id text primary key, message_id text not null unique, ref_id text, email text, item_titles text not null, grand_total integer, payload text not null, matched_order_id text, created_at text not null)',
 ].join(';'));
 
@@ -33,6 +34,9 @@ try { db.exec('alter table trainings add column banner_url text'); } catch { /* 
 try { db.exec('alter table trainings add column slug text'); } catch { /* kolom sudah ada */ }
 try { db.exec('alter table trainings add column owner_id text'); } catch { /* kolom sudah ada */ }
 try { db.exec('alter table certificates add column owner_name text'); } catch { /* kolom sudah ada */ }
+for (const column of ['teacher_id', 'owner_id']) {
+  try { db.exec('alter table certificates add column ' + column + ' text'); } catch { /* kolom sudah ada */ }
+}
 try { db.exec('alter table payment_events add column resolved_at text'); } catch { /* kolom sudah ada */ }
 // Testimoni lama (satu per sertifikat) dipindah ke tabel yang membedakan kelas dan pengajar. SQLite tidak bisa mengganti primary key.
 if (!db.prepare('select 1 ok from pragma_table_info(\'testimonials\') where name = \'about\'').get()) db.exec([
@@ -147,7 +151,7 @@ function state(user) {
     : [];
   const certificates = user ? all('select s.* from certificates s left join classes c on c.id = s.class_id where s.user_id = ? or c.teacher_id = ? or ? order by s.held_at desc', uid, uid, admin ? 1 : 0) : [];
   const reviews = all('select certificate_id, about, body, status from testimonials order by updated_at').filter(r => certificates.some(s => s.id === r.certificate_id));
-  return { user: user ?? null, trainings, classes, orders, certificates, testimonials: publicTestimonials(), reviews, events, people: admin ? all('select id, full_name from users order by full_name') : [], local: true };
+  return { user: user ?? null, trainings, classes, orders, certificates, testimonials: publicTestimonials(), reviews, signatures: user ? all('select * from signatures where user_id = ? or ? order by submitted_at', uid, admin ? 1 : 0) : [], events, people: admin ? all('select id, full_name from users order by full_name') : [], local: true };
 }
 
 const publicTestimonials = () => ['class', 'teacher'].flatMap(about => all('select t.about, t.updated_at, t.body, s.recipient_name name, u.avatar_url, u.headline, s.training_title, c.training_id, c.teacher_id, s.teacher_name from testimonials t join certificates s on s.id = t.certificate_id join users u on u.id = s.user_id left join classes c on c.id = s.class_id where t.status = \'approved\' and t.about = ? order by t.updated_at desc limit 200', about))
@@ -163,7 +167,7 @@ function saveTestimonial(certificateId, about, value, user) {
 }
 // Tiga fungsi ini sama dengan save_attendance, get_certificate, dan get_profile di migrasi Supabase.
 function saveAttendance(classId, rows, user) {
-  const c = get('select c.*, t.title, t.duration_minutes, u.full_name teacher_name, case when t.owner_id <> c.teacher_id then w.full_name end owner_name from classes c join trainings t on t.id = c.training_id join users u on u.id = c.teacher_id left join users w on w.id = t.owner_id where c.id = ?', classId);
+  const c = get('select c.*, t.title, t.duration_minutes, u.full_name teacher_name, case when t.owner_id <> c.teacher_id then w.full_name end owner_name, case when t.owner_id <> c.teacher_id then t.owner_id end owner_id from classes c join trainings t on t.id = c.training_id join users u on u.id = c.teacher_id left join users w on w.id = t.owner_id where c.id = ?', classId);
   if (!c || !(c.teacher_id === user.id || user.is_admin)) fail(403, 'Hanya pengajar kelas ini yang boleh mencatat kehadiran.');
   if (c.status !== 'open' || new Date(c.starts_at) > new Date()) fail(400, 'Kehadiran bisa dicatat setelah kelas dimulai.');
   if (!Array.isArray(rows)) fail(400, 'Daftar kehadiran tidak valid.');
@@ -171,16 +175,17 @@ function saveAttendance(classId, rows, user) {
   for (const r of list) {
     if (!r.attended) { run('delete from certificates where class_id = ? and user_id = ?', c.id, r.id); continue; }
     const buyer = get('select u.full_name from orders o join users u on u.id = o.buyer_id where o.class_id = ? and o.buyer_id = ? and o.status = \'paid\'', c.id, r.id);
-    if (buyer) run('insert into certificates (id, serial_no, class_id, user_id, recipient_name, training_title, duration_minutes, held_at, teacher_name, owner_name, comment, issued_at) values (?,(select coalesce(max(serial_no), 0) + 1 from certificates),?,?,?,?,?,?,?,?,?,?) on conflict (class_id, user_id) do update set comment = excluded.comment',
-      randomUUID(), c.id, r.id, buyer.full_name.trim() || 'Peserta', c.title, c.duration_minutes, c.starts_at, c.teacher_name, c.owner_name, r.comment, now());
+    if (buyer) run('insert into certificates (id, serial_no, class_id, user_id, recipient_name, training_title, duration_minutes, held_at, teacher_name, owner_name, teacher_id, owner_id, comment, issued_at) values (?,(select coalesce(max(serial_no), 0) + 1 from certificates),?,?,?,?,?,?,?,?,?,?,?,?) on conflict (class_id, user_id) do update set comment = excluded.comment',
+      randomUUID(), c.id, r.id, buyer.full_name.trim() || 'Peserta', c.title, c.duration_minutes, c.starts_at, c.teacher_name, c.owner_name, c.teacher_id, c.owner_id, r.comment, now());
   }
   return { ok: true };
 }
 function publicCertificate(id) {
   const s = get('select * from certificates where id = ?', id);
   if (!s) return null;
-  const { class_id, user_id, is_hidden, ...rest } = s;
-  return { ...rest, profile_id: is_hidden ? null : user_id };
+  const { class_id, user_id, is_hidden, teacher_id, owner_id, ...rest } = s;
+  const signature = who => get('select image from signatures where user_id = ?', who)?.image ?? null;
+  return { ...rest, teacher_signature: signature(teacher_id), owner_signature: signature(owner_id), profile_id: is_hidden ? null : user_id };
 }
 function publicProfile(id) {
   const p = get('select full_name, avatar_url, headline, bio, linkedin_url from users where id = ?', id);
@@ -303,6 +308,7 @@ function route(method, path, body, user, headers) {
     const training = get('select * from trainings where id = ? and is_published = 1', String(body.training_id ?? '')) ?? fail(400, 'Pilih training yang tersedia.');
     const startsAt = new Date(String(body.starts_at ?? ''));
     if (Number.isNaN(startsAt.getTime()) || startsAt <= new Date()) fail(400, 'Waktu mulai harus di masa depan.');
+    if (!get('select 1 ok from signatures where user_id = ? and (image is not null or draft is not null)', user.id)) fail(400, 'Kirim tanda tanganmu dulu sebelum mengajukan kelas.');
     // Kelas baru selalu menunggu persetujuan admin.
     run('insert into classes (id, training_id, teacher_id, starts_at, capacity, meeting_url, status, created_at) values (?,?,?,?,?,?,?,?)',
       randomUUID(), training.id, user.id, startsAt.toISOString(), positive(body.capacity ?? 20, 'Kuota'), httpsUrl(body.meeting_url, 'Tautan ruang online', true), 'pending', now());
@@ -318,6 +324,20 @@ function route(method, path, body, user, headers) {
     run('update testimonials set status = ? where certificate_id = ? and about = ?', body.status, id, String(body.about ?? ''));
     return { ok: true };
   }
+  // Sama dengan submit_signature dan review_signature.
+  if (method === 'POST' && path === '/signature') {
+    needUser();
+    const image = String(body.image ?? '');
+    if (image.length > 200000 || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(image)) fail(400, 'Gambar tanda tangan tidak valid.');
+    run('insert into signatures (user_id, draft, submitted_at) values (?,?,?) on conflict (user_id) do update set draft = excluded.draft, rejected = 0, submitted_at = excluded.submitted_at', user.id, image, now());
+    return { ok: true };
+  }
+  if (resource === 'signatures' && method === 'PATCH' && id) {
+    needAdmin();
+    const ok = body.approve === true ? 1 : 0;
+    if (!run('update signatures set image = case when ? then draft else image end, draft = null, rejected = ? where user_id = ? and submitted_at = ? and draft is not null', ok, 1 - ok, id, String(body.submitted_at ?? '')).changes) fail(409, 'Tanda tangan ini sudah berubah. Muat ulang halaman, lalu periksa lagi.');
+    return { ok: true };
+  }
   if (resource === 'profiles' && method === 'GET' && id) return publicProfile(id);
   if (resource === 'certificates' && method === 'PATCH' && id) {
     if (!run('update certificates set is_hidden = ? where id = ? and user_id = ?', body.is_hidden ? 1 : 0, id, needUser().id).changes) fail(404, 'Sertifikat tidak ditemukan.');
@@ -331,6 +351,7 @@ function route(method, path, body, user, headers) {
     // Pengajar hanya boleh membatalkan kelasnya; membuka kelas adalah wewenang admin.
     if (!user.is_admin && !(found.teacher_id === user.id && status === 'cancelled')) fail(403, 'Tidak diizinkan.');
     if (status === 'open' && new Date(found.starts_at) <= new Date()) fail(400, 'Waktu mulai kelas ini sudah lewat.');
+    if (status === 'open' && found.status !== 'open' && !get('select 1 ok from signatures where user_id = ? and image is not null', found.teacher_id)) fail(400, 'Setujui tanda tangan pengajarnya dulu.');
     run('update classes set status = ? where id = ?', status, id);
     return { ok: true };
   }

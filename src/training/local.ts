@@ -42,6 +42,8 @@ export const saveAttendance = (classId: string, rows: Attendance[]) => call('POS
 export const hideCertificate = (id: string, hidden: boolean) => call('PATCH', '/certificates/' + id, { is_hidden: hidden });
 export const saveTestimonial = (certificateId: string, about: About, body: string) => call('POST', '/certificates/' + certificateId + '/testimonial', { about, body });
 export const setTestimonialStatus = (certificateId: string, about: About, status: Review['status']) => call('PATCH', '/testimonials/' + certificateId, { about, status });
+export const submitSignature = (image: string) => call('POST', '/signature', { image });
+export const reviewSignature = (userId: string, submittedAt: string, approve: boolean) => call('PATCH', '/signatures/' + userId, { submitted_at: submittedAt, approve });
 export const resolveEvent = (id: string) => call('POST', '/events/' + id + '/resolve');
 export const markPaid = (id: string) => call('POST', '/orders/' + id + '/paid');
 export const simulatePayment = (id: string) => call<{ matched?: string[] }>('POST', '/orders/' + id + '/simulate-payment', {});

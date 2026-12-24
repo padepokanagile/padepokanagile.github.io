@@ -5,7 +5,7 @@ export interface Order { id: string; class_id: string; buyer_id: string; buyer_n
 export interface PaymentEvent { id: string; email: string; item_titles: string[]; grand_total: number | null; ref_id: string; created_at: string }
 export interface Certificate { id: string; serial_no: number; class_id: string | null; user_id: string; recipient_name: string; training_title: string; duration_minutes: number; held_at: string; teacher_name: string; owner_name: string | null; comment: string | null; is_hidden: boolean | number; issued_at: string }
 export interface Attendance { user_id: string; attended: boolean; comment: string }
-export interface PublicCertificate extends Omit<Certificate, 'class_id' | 'user_id' | 'is_hidden'> { profile_id: string | null }
+export interface PublicCertificate extends Omit<Certificate, 'class_id' | 'user_id' | 'is_hidden'> { profile_id: string | null; teacher_signature?: string | null; owner_signature?: string | null }
 export interface PublicProfile { full_name: string; avatar_url: string | null; headline: string | null; bio: string | null; linkedin_url: string | null; certificates: Pick<Certificate, 'id' | 'training_title' | 'held_at' | 'teacher_name'>[] }
 export type About = 'class' | 'teacher';
 export interface Testimonial { about: About; body: string; name: string; avatar_url: string | null; headline: string | null; training_title: string; training_id: string | null; teacher_id: string | null; teacher_name: string }
@@ -14,4 +14,6 @@ export interface TrainingPage extends Pick<Training, 'id' | 'slug' | 'title' | '
   classes: { id: string; starts_at: string; capacity: number; paid: number; teacher_id: string; teacher: { full_name: string; avatar_url: string | null; headline: string | null } }[];
 }
 export interface Review { certificate_id: string; about: About; body: string; status: 'pending' | 'approved' | 'rejected' }
-export interface State { user: User | null; trainings: Training[]; classes: Class[]; orders: Order[]; certificates: Certificate[]; testimonials: Testimonial[]; reviews: Review[]; events: PaymentEvent[]; people: Pick<User, 'id' | 'full_name'>[]; local: boolean }
+// image: disetujui dan tercetak di sertifikat. draft: menunggu diperiksa admin. Pengguna biasa hanya menerima miliknya sendiri.
+export interface Signature { user_id: string; image: string | null; draft: string | null; rejected: boolean | number; submitted_at: string }
+export interface State { user: User | null; trainings: Training[]; classes: Class[]; orders: Order[]; certificates: Certificate[]; testimonials: Testimonial[]; reviews: Review[]; signatures: Signature[]; events: PaymentEvent[]; people: Pick<User, 'id' | 'full_name'>[]; local: boolean }
