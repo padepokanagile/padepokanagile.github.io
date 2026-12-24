@@ -5,7 +5,7 @@ import linkedinIcon from 'bootstrap-icons/icons/linkedin.svg?raw';
 import * as backend from './backend';
 import { bannerField, type BannerField } from './banner-field';
 import { richField, type RichField } from './rich-field';
-import { rich, summary } from './rich-text';
+import { excerpt } from './rich-text';
 import { signatureField, type SignatureField } from './signature-field';
 import { forgetWish, wantToBuy, wish } from './purchase';
 import type { About, Class, Order, State, Testimonial, Training } from './types';
@@ -112,6 +112,13 @@ function renderPay() {
 
 const pageLink = (t: Training) => t.is_published ? `<a class="title" href="/kelas/${esc(t.slug)}/">${esc(t.title)}</a>` : esc(t.title);
 
+// Cuplikannya saja; gambar, kartu, dan lipatannya ada di halaman training.
+function teaser(t: Training) {
+  const text = excerpt(t.description);
+  if (!text) return '';
+  return `<p class="desc">${esc(text)}</p>${t.is_published ? `<p><a class="textlink" href="/kelas/${esc(t.slug)}/" aria-label="Selengkapnya tentang ${esc(t.title)}">Selengkapnya</a></p>` : ''}`;
+}
+
 function cardTop(c: Class, t: Training) {
   return `<div class="top">
       <div class="date"><b>${part(c.starts_at, { day: 'numeric' })}</b><span>${part(c.starts_at, { month: 'short' })}</span></div>
@@ -139,7 +146,7 @@ function classCard(c: Class) {
     ${banner(t)}
     <div class="info">${cardTop(c, t)}
     <button class="teacher" data-do="profile" data-id="${c.teacher_id}" aria-label="Lihat profil ${esc(c.teacher_name)}">${face(c.teacher_name, c.teacher_avatar, 48)}<div><span>Pengajar</span><strong>${esc(c.teacher_name)}</strong>${c.teacher_headline ? `<em>${esc(c.teacher_headline)}</em>` : ''}<i>Lihat profil</i></div></button></div>
-    ${summary(t.description) ? `<div class="desc rich">${rich(summary(t.description))}</div>` : ''}
+    ${teaser(t)}
     <div class="seats"><div class="bar"><i style="width:${Math.min(100, Math.round(c.paid / c.capacity * 100))}%"></i></div><span>${full ? 'Semua kursi terisi' : `Sisa ${left} dari ${c.capacity} kursi`}</span></div>
     ${action}
   </article>`;
@@ -270,7 +277,7 @@ function viewSchedule() {
         ${banner(t)}
         <h3>${pageLink(t)}</h3>
         <p class="meta">${icon(clockIcon)}${t.duration_minutes} menit · ${rupiah(t.price_idr)}</p>
-        ${summary(t.description) ? `<div class="desc rich">${rich(summary(t.description))}</div>` : ''}
+        ${teaser(t)}
         <button class="btn ghost" data-do="open-class">Buka kelas untuk training ini</button>
       </article>`).join('')}</div>` : ''}`;
 }
@@ -507,8 +514,8 @@ function render() {
   else if (bannerInput?.key !== key) bannerInput = bannerField(key, training(key)?.banner_url ?? null);
   if (slot) slot.append(bannerInput!.element);
   const about = document.getElementById('description-input');
-  if (!about) descriptionInput = null;
-  else if (descriptionInput?.key !== key) descriptionInput = richField(key, 'Deskripsi', training(key)?.description ?? '');
+  if (!about || descriptionInput?.key !== key) { descriptionInput?.destroy(); descriptionInput = null; }
+  if (about) descriptionInput ??= richField(key, 'Deskripsi', training(key)?.description ?? '');
   if (about) about.append(descriptionInput!.element);
   document.getElementById('signature-input')?.append((signatureInput ??= signatureField()).element);
 }
@@ -626,23 +633,28 @@ document.addEventListener('submit', event => {
     // Isian datetime-local dibaca sebagai WIB, di mana pun perangkat penggunanya berada.
     act(() => backend.createClass({ ...values, capacity: Number(values.capacity), starts_at: new Date(values.starts_at + ':00+07:00').toISOString() }), 'Kelas diajukan. Menunggu persetujuan admin.', form);
   } else if (form.dataset.form === 'training') {
-    const input: Record<string, unknown> = { ...values, description: descriptionInput?.value() ?? '', duration_minutes: Number(values.duration_minutes), ...(state?.user?.is_admin ? { price_idr: Number(values.price_idr), is_published: 'is_published' in values } : {}) };
+    const input: Record<string, unknown> = { ...values, duration_minutes: Number(values.duration_minutes), ...(state?.user?.is_admin ? { price_idr: Number(values.price_idr), is_published: 'is_published' in values } : {}) };
     const id = editing;
     act(async () => {
       const image = await bannerInput?.value();
-      const old = id ? training(id)?.banner_url : null;
-      const uploaded = image ? await backend.uploadBanner(image) : null;
-      if (image !== undefined) input.banner_url = uploaded;
+      const old = id ? training(id) : undefined;
+      const uploaded: string[] = [];
+      const upload = async (blob: Blob) => { const url = await backend.uploadBanner(blob); uploaded.push(url); return url; };
       try {
+        if (image !== undefined) input.banner_url = image && await upload(image);
+        input.description = await descriptionInput!.value(upload);
         await (id ? backend.updateTraining(id, input) : backend.createTraining(input));
       } catch (error) {
-        if (uploaded) await backend.removeBanner(uploaded);
+        for (const url of uploaded) await backend.removeBanner(url);
         throw error;
       }
-      if (image !== undefined && old) await backend.removeBanner(old);
+      // Gambar yang sudah tidak dipakai dihapus, kecuali training lain masih memakainya.
+      const now = String(input.banner_url ?? '') + input.description, others = state!.trainings.filter(t => t.id !== id).map(t => t.banner_url + t.description).join();
+      const unused = [...(image !== undefined && old?.banner_url ? [old.banner_url] : []), ...(old?.description.match(/https:[^"\s]+\/public\/banners\/[\w.-]+/g) ?? [])];
+      for (const url of new Set(unused)) if (!now.includes(url) && !others.includes(url) && (image !== undefined || url !== old?.banner_url)) await backend.removeBanner(url);
       editing = null;
       bannerInput = null;
-      descriptionInput = null;
+      descriptionInput?.destroy(); descriptionInput = null;
     }, id ? 'Training diperbarui.' : 'Training dibuat.', form);
   }
 });

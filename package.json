@@ -16,6 +16,10 @@
     "@fontsource/lato": "^5.3.1",
     "@fontsource/montserrat": "^5.3.1",
     "@supabase/supabase-js": "^2.121.0",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-list": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
     "astro": "^7.5.2",
     "bootstrap-icons": "^1.13.2",
     "uqr": "^0.1.3"
