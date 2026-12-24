@@ -86,7 +86,7 @@ function trainingInput(body) {
   if (!title) fail(400, 'Judul wajib diisi.');
   return {
     title,
-    description: text(body.description, 'Deskripsi', 20000),
+    description: text(body.description, 'Deskripsi', 20_000_000),
     duration_minutes: positive(body.duration_minutes ?? 60, 'Durasi'),
     price_idr: positive(body.price_idr, 'Harga'),
     lynk_url: httpsUrl(body.lynk_url, 'Tautan Lynk.id', false),
@@ -421,7 +421,7 @@ createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(204, {});
   try {
     let raw = '';
-    for await (const chunk of req) { raw += chunk; if (raw.length > 3_000_000) fail(413, 'Kiriman terlalu besar.'); }
+    for await (const chunk of req) { raw += chunk; if (raw.length > 30_000_000) fail(413, 'Kiriman terlalu besar.'); }
     let body = {};
     if (raw) { try { body = JSON.parse(raw); } catch { fail(400, 'JSON tidak valid.'); } }
     const token = (req.headers.authorization ?? '').replace(/^Bearer /, '');
