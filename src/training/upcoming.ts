@@ -1,8 +1,9 @@
 // Kelas terdekat dan testimoni untuk beranda. Sengaja memakai fetch biasa, supaya beranda tidak ikut memuat supabase-js.
+import { onSale, priceNow, rupiah } from './price';
 import { getTestimonials } from './public';
-import type { State } from './types';
+import type { State, Training } from './types';
 
-interface Upcoming { id: string; starts_at: string; training: { title: string; duration_minutes: number; price_idr: number; banner_url: string | null }; teacher: { full_name: string; avatar_url: string | null } }
+interface Upcoming { id: string; starts_at: string; training: Pick<Training, 'title' | 'duration_minutes' | 'price_idr' | 'sale_price_idr' | 'sale_ends_at' | 'banner_url'>; teacher: { full_name: string; avatar_url: string | null } }
 const LIMIT = 3;
 const { PUBLIC_SUPABASE_URL: url, PUBLIC_SUPABASE_KEY: key, PUBLIC_API_URL: api } = import.meta.env;
 
@@ -10,7 +11,7 @@ async function load(): Promise<Upcoming[]> {
   const now = new Date().toISOString();
   if (url) {
     const query = new URLSearchParams({
-      select: 'id,starts_at,training:trainings!inner(title,duration_minutes,price_idr,banner_url),teacher:profiles!teacher_id(full_name,avatar_url)',
+      select: 'id,starts_at,training:trainings!inner(title,duration_minutes,price_idr,sale_price_idr,sale_ends_at,banner_url),teacher:profiles!teacher_id(full_name,avatar_url)',
       status: 'eq.open', starts_at: 'gt.' + now, 'training.is_published': 'eq.true', order: 'starts_at', limit: String(LIMIT),
     });
     const response = await fetch(url + '/rest/v1/classes?' + query, { headers: { apikey: key } });
@@ -46,7 +47,8 @@ load().then(classes => {
     put('when', date.format(new Date(c.starts_at)) + ' WIB');
     put('title', c.training.title);
     put('name', c.teacher.full_name);
-    put('price', 'Rp' + c.training.price_idr.toLocaleString('id-ID') + ' · ' + c.training.duration_minutes + ' ' + list.dataset.minutes);
+    if (onSale(c.training)) put('was', rupiah(c.training.price_idr)); else card.querySelector('.was')!.remove();
+    put('now', rupiah(priceNow(c.training)) + ' · ' + c.training.duration_minutes + ' ' + list.dataset.minutes);
     list.append(card);
   }
 }).catch(error => console.error(error)); // tombol ke halaman kelas tetap ada

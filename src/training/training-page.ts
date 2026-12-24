@@ -1,10 +1,9 @@
 // Halaman satu training. trainingIntro dipakai saat build dan di browser, jadi tidak boleh menyentuh DOM.
+import { priceNow, rupiah, saleEnd, slashed } from './price';
 import { esc, getTestimonials, getTraining } from './public';
 import { wantToBuy } from './purchase';
 import { rich, summary } from './rich-text';
 import type { Testimonial, TrainingPage } from './types';
-
-const rupiah = (n: number) => 'Rp' + n.toLocaleString('id-ID');
 
 const photo = (src: string | null, size: number) => /^(https:\/\/|\/avatars\/)/.test(src ?? '') ? `<img class="avatar" width="${size}" height="${size}" src="${esc(src)}" alt="" referrerpolicy="no-referrer">` : '';
 
@@ -12,7 +11,7 @@ const photo = (src: string | null, size: number) => /^(https:\/\/|\/avatars\/)/.
 export function trainingIntro(t: Omit<TrainingPage, 'classes'>, schedule: string) {
   const banner = /^(https:\/\/|\/banners\/|data:image\/jpeg;base64,)/.test(t.banner_url ?? '') ? `<img class="cover" src="${esc(t.banner_url)}" alt="" referrerpolicy="no-referrer">` : '';
   return `${banner}<h1>${esc(t.title)}</h1>
-    <p class="facts"><b>${rupiah(t.price_idr)}</b> per orang · ${t.duration_minutes} menit · online</p>
+    <p class="facts">${slashed(t)} <b>${rupiah(priceNow(t))}</b> per orang · ${t.duration_minutes} menit · online${saleEnd(t) ? `<small>${saleEnd(t)}</small>` : ''}</p>
     ${schedule}
     ${summary(t.description) ? `<h2>Tentang kelas ini</h2><div class="rich">${rich(summary(t.description))}</div>` : ''}
     <a class="teacher" href="/profil/#${esc(t.owner_id)}">${photo(t.owner.avatar_url, 40)}<span>${esc(t.owner.full_name)}<small>Product Owner, penanggung jawab isi training ini</small></span></a>`;
