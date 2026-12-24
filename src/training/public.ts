@@ -1,5 +1,5 @@
 // Halaman publik (sertifikat dan profil): baca satu data lewat id di alamatnya, tanpa masuk dan tanpa supabase-js.
-import type { PublicCertificate, PublicProfile, Testimonial, TrainingPage } from './types';
+import type { About, PublicCertificate, PublicProfile, Testimonial, TrainingPage } from './types';
 
 const { PUBLIC_SUPABASE_URL: url, PUBLIC_SUPABASE_KEY: key, PUBLIC_API_URL: api } = import.meta.env;
 
@@ -14,7 +14,8 @@ async function read<T>(rpc: string, path: string, id?: string): Promise<T | null
 export const getCertificate = (id: string) => read<PublicCertificate>('get_certificate', '/certificates/', id);
 export const getProfile = (id: string) => read<PublicProfile>('get_profile', '/profiles/', id);
 
-export const getTestimonials = async () => await read<Testimonial[]>('get_testimonials', '/testimonials') ?? [];
+// Tentang kelas: tampil di beranda dan halaman kelas. Tentang pengajar: tampil di profil pengajarnya.
+export const getTestimonials = async (about: About) => (await read<Testimonial[]>('get_testimonials', '/testimonials') ?? []).filter(q => q.about === about);
 
 const local = (api ?? 'http://localhost:8787').replace(/\/$/, '');
 const fields = 'id,slug,title,description,duration_minutes,price_idr,banner_url,owner_id,owner:profiles!owner_id(full_name,avatar_url,headline)';
