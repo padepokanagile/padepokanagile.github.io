@@ -6,6 +6,7 @@ import * as backend from './backend';
 import { bannerField, type BannerField } from './banner-field';
 import { richField, type RichField } from './rich-field';
 import { excerpt } from './rich-text';
+import { onSale, priceNow, rupiah, saleEnd, slashed } from './price';
 import { signatureField, type SignatureField } from './signature-field';
 import { forgetWish, wantToBuy, wish } from './purchase';
 import type { About, Class, Order, State, Testimonial, Training } from './types';
@@ -33,7 +34,6 @@ let mine: 'ikuti' | 'riwayat' | 'ajar' | 'training' | 'profil' = 'ikuti';
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 // Tautan berasal dari isian pengguna, jadi hanya https yang boleh menjadi href.
 const link = (value: unknown) => /^https:\/\//i.test(String(value ?? '')) ? esc(value) : '#';
-const rupiah = (n: number) => 'Rp' + n.toLocaleString('id-ID');
 const wib = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('id-ID', { ...options, timeZone: 'Asia/Jakarta' });
 const dateFormat = wib({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const when = (iso: string) => dateFormat.format(new Date(iso)) + ' WIB';
@@ -78,9 +78,12 @@ function checkoutLink(order: Order, t: Training) {
   return esc(url.href);
 }
 
+// Yang ditagih Lynk.id adalah harga saat dibayar, jadi itu yang ditampilkan untuk pesanan yang belum lunas.
+const toPay = (order: Order) => { const t = training(state!.classes.find(c => c.id === order.class_id)?.training_id ?? ''); return t ? priceNow(t) : order.amount_idr; };
+
 // Di kartu cukup status dan satu tombol. Pembayarannya sendiri ada di pop-up.
 function payPrompt(order: Order) {
-  return `<div class="buy"><div class="price">${rupiah(order.amount_idr)}<span>Menunggu pembayaran</span></div><button class="btn gold" data-do="pay" data-id="${order.class_id}">Bayar sekarang</button></div>`;
+  return `<div class="buy"><div class="price">${rupiah(toPay(order))}<span>Menunggu pembayaran</span></div><button class="btn gold" data-do="pay" data-id="${order.class_id}">Bayar sekarang</button></div>`;
 }
 
 // Pop-up pembayaran untuk kelas di `paying`, digambar ulang bersama halaman.
@@ -97,7 +100,7 @@ function renderPay() {
       <p>Pembayaranmu sudah kami terima.${c.meeting_url ? ' Tautan ruang kelas juga ada di tab Kelas saya.' : ''}</p>
       ${c.meeting_url ? `<a class="btn wide" href="${link(c.meeting_url)}" target="_blank" rel="noopener">${icon(videoIcon)}Masuk ke ruang kelas</a>` : ''}`
     : `${close}<h2 id="pay-title">Selesaikan pembayaran</h2>${about}
-      <p class="total">${rupiah(order.amount_idr)}</p>
+      <p class="total">${rupiah(toPay(order))} ${onSale(t) ? `<del>${rupiah(t.price_idr)}</del>` : ''}</p>
       ${t.lynk_url ? `<a class="btn gold wide" data-do="checkout" href="${checkoutLink(order, t)}" target="_blank" rel="noopener" autofocus>Bayar di Lynk.id</a>
       <p class="muted hint">Sebaiknya pakai email <b>${esc(order.buyer_email)}</b> saat checkout.</p>` : '<p class="muted">Tautan Lynk.id belum diisi admin.</p>'}
       ${notice ? `<p class="notice ${notice.bad ? 'bad' : ''}" role="status">${esc(notice.text)}</p>` : ''}
@@ -141,7 +144,7 @@ function classCard(c: Class) {
   else if (order?.status === 'paid') action = `<p class="ok">Kamu sudah terdaftar.</p>${c.meeting_url ? `<a class="btn" href="${link(c.meeting_url)}" target="_blank" rel="noopener">${icon(videoIcon)}Masuk ke ruang kelas</a>` : ''}`;
   else if (order) action = payPrompt(order);
   else if (c.teacher_id === state!.user?.id) action = '<p class="muted">Kamu pengajar kelas ini.</p>';
-  else action = `<div class="buy"><div class="price">${rupiah(t.price_idr)}<span>per orang</span></div>${full ? '<span class="tag cancelled">Penuh</span>' : `<button class="btn gold" data-do="buy" data-id="${c.id}">Daftar</button>`}</div>`;
+  else action = `<div class="buy"><div class="price">${onSale(t) ? `<div>${slashed(t)}</div>` : ''}${rupiah(priceNow(t))}<span>per orang</span>${saleEnd(t) ? `<span class="end">${saleEnd(t)}</span>` : ''}</div>${full ? '<span class="tag cancelled">Penuh</span>' : `<button class="btn gold" data-do="buy" data-id="${c.id}">Daftar</button>`}</div>`;
   return `<article class="card" id="kelas-${c.id}" style="--c:${accent(t.id)}">
     ${banner(t)}
     <div class="info">${cardTop(c, t)}
@@ -276,7 +279,7 @@ function viewSchedule() {
       <div class="grid">${withoutClass.map(t => `<article class="card slim" style="--c:${accent(t.id)}">
         ${banner(t)}
         <h3>${pageLink(t)}</h3>
-        <p class="meta">${icon(clockIcon)}${t.duration_minutes} menit · ${rupiah(t.price_idr)}</p>
+        <p class="meta">${icon(clockIcon)}${t.duration_minutes} menit · ${rupiah(priceNow(t))} ${slashed(t)}</p>
         ${teaser(t)}
         <button class="btn ghost" data-do="open-class">Buka kelas untuk training ini</button>
       </article>`).join('')}</div>` : ''}`;
@@ -380,7 +383,7 @@ function viewMine() {
     ${signaturePanel()}
     <h2>Buka kelas baru</h2>
     ${!(signatureOf(user.id)?.image || signatureOf(user.id)?.draft) ? '<p class="empty">Kirim tanda tanganmu dulu di atas. Setelah itu kamu bisa langsung mengajukan kelas.</p>' : published.length ? `<form class="form panel" data-form="class">
-      <label>Training<select name="training_id" required>${published.map(t => `<option value="${t.id}">${esc(t.title)} (${t.duration_minutes} menit, ${rupiah(t.price_idr)})</option>`).join('')}</select></label>
+      <label>Training<select name="training_id" required>${published.map(t => `<option value="${t.id}">${esc(t.title)} (${t.duration_minutes} menit, ${rupiah(priceNow(t))})</option>`).join('')}</select></label>
       <label>Waktu mulai (WIB)<input type="datetime-local" name="starts_at" required></label>
       <label>Kuota peserta<input type="number" name="capacity" min="1" value="20" required></label>
       <label>Tautan ruang online (Zoom, Google Meet)<input type="url" name="meeting_url" placeholder="https://" pattern="https://.*" required></label>
@@ -410,9 +413,12 @@ function trainingForm(t?: Training) {
       <div id="banner-input"></div>
       <label>Durasi (menit)<input type="number" name="duration_minutes" min="1" required value="${t?.duration_minutes ?? 60}"></label>
       ${admin ? `<label>Harga (Rp)<input type="number" name="price_idr" min="1" required value="${t?.price_idr ?? 75000}"></label>
+      <label>Harga diskon (Rp, opsional)<input type="number" name="sale_price_idr" min="1" value="${t?.sale_price_idr ?? ''}"></label>
+      <label>Diskon berakhir (WIB, opsional)<input type="datetime-local" name="sale_ends_at" value="${t?.sale_ends_at ? new Date(new Date(t.sale_ends_at).getTime() + 7 * 3600_000).toISOString().slice(0, 16) : ''}"></label>
+      <p class="muted">Selama diskon berlaku, harga normal tampil dicoret dan pesanan memakai harga diskon. Pasang harga dan waktu yang sama di produk Lynk.id (Flash Sale), karena Lynk.id yang menagih pembeli.</p>
       <label>Tautan checkout Lynk.id<input type="url" name="lynk_url" placeholder="https://lynk.id/.../checkout" value="${esc(t?.lynk_url)}"></label>
       <label>Judul produk di Lynk.id<input name="lynk_title" maxlength="200" value="${esc(t?.lynk_title)}"></label>
-      <p class="muted">Pakai tautan halaman checkout produknya, karena kode pesanan dititipkan di sana. Harga di Lynk.id jangan lebih rendah dari harga di sini. Judul produk harus sama persis: judul dan email pembeli jadi cadangan kalau pembayaran datang tanpa kode pesanan.</p>
+      <p class="muted">Pakai tautan halaman checkout produknya, karena kode pesanan dititipkan di sana. Harga di Lynk.id jangan lebih rendah dari harga yang berlaku di sini. Judul produk harus sama persis: judul dan email pembeli jadi cadangan kalau pembayaran datang tanpa kode pesanan.</p>
       <label>Product Owner<select name="owner_id" required>${state!.people.map(p => `<option value="${p.id}" ${p.id === (t?.owner_id ?? state!.user!.id) ? 'selected' : ''}>${esc(p.full_name)}</option>`).join('')}</select></label>
       <p class="muted">Product Owner bertanggung jawab atas isi training, dan bisa mengubah judul, deskripsi, durasi, dan bannernya. Namanya tampil di halaman training dan di sertifikat. Orangnya harus sudah pernah masuk ke situs ini.</p>
       <label class="check"><input type="checkbox" name="is_published" ${t?.is_published ? 'checked' : ''}> Tampilkan ke publik</label>` : ''}
@@ -457,7 +463,7 @@ function viewAdmin() {
     <h2>Daftar training</h2>
     ${state!.trainings.length ? `<table><tr><th>Judul</th><th>Harga</th><th>Status</th><th></th></tr>${state!.trainings.map(t => `<tr>
       <td><div class="who" style="--c:${accent(t.id)}">${banner(t)}<div><b>${esc(t.title)}</b><br><span class="muted">${t.duration_minutes} menit · PO ${esc(state!.people.find(p => p.id === t.owner_id)?.full_name)}${t.lynk_url ? '' : ' · tautan Lynk.id belum diisi'}${t.banner_url ? '' : ' · banner belum diisi'}</span></div></div></td>
-      <td>${rupiah(t.price_idr)}</td><td><span class="tag ${t.is_published ? 'open' : 'cancelled'}">${t.is_published ? 'Tampil' : 'Draf'}</span></td>
+      <td>${rupiah(priceNow(t))}${onSale(t) ? `<br>${slashed(t)}` : ''}</td><td><span class="tag ${t.is_published ? 'open' : 'cancelled'}">${t.is_published ? 'Tampil' : 'Draf'}</span></td>
       <td><div class="row"><button class="btn ghost" data-do="edit" data-id="${t.id}">Ubah</button><button class="btn ghost" data-do="publish" data-id="${t.id}">${t.is_published ? 'Sembunyikan' : 'Tampilkan'}</button>${t.is_published ? `<a class="textlink" href="/kelas/${esc(t.slug)}/" target="_blank" rel="noopener">Lihat halaman</a>` : ''}</div></td>
     </tr>`).join('')}</table>` : '<p class="empty">Belum ada training.</p>'}`;
 }
@@ -633,9 +639,14 @@ document.addEventListener('submit', event => {
     // Isian datetime-local dibaca sebagai WIB, di mana pun perangkat penggunanya berada.
     act(() => backend.createClass({ ...values, capacity: Number(values.capacity), starts_at: new Date(values.starts_at + ':00+07:00').toISOString() }), 'Kelas diajukan. Menunggu persetujuan admin.', form);
   } else if (form.dataset.form === 'training') {
-    const input: Record<string, unknown> = { ...values, duration_minutes: Number(values.duration_minutes), ...(state?.user?.is_admin ? { price_idr: Number(values.price_idr), is_published: 'is_published' in values } : {}) };
+    const input: Record<string, unknown> = { ...values, duration_minutes: Number(values.duration_minutes), ...(state?.user?.is_admin ? {
+      price_idr: Number(values.price_idr), is_published: 'is_published' in values,
+      sale_price_idr: values.sale_price_idr ? Number(values.sale_price_idr) : null,
+      sale_ends_at: values.sale_price_idr && values.sale_ends_at ? new Date(values.sale_ends_at + ':00+07:00').toISOString() : null,
+    } : {}) };
     const id = editing;
     act(async () => {
+      if (input.sale_price_idr && Number(input.sale_price_idr) >= Number(input.price_idr)) throw new Error('Harga diskon harus lebih rendah dari harga normal.');
       const image = await bannerInput?.value();
       const old = id ? training(id) : undefined;
       const uploaded: string[] = [];

@@ -31,6 +31,8 @@ for (const column of ['avatar_url', 'headline', 'bio', 'linkedin_url']) {
   try { db.exec('alter table users add column ' + column + ' text'); } catch { /* kolom sudah ada */ }
 }
 try { db.exec('alter table trainings add column banner_url text'); } catch { /* kolom sudah ada */ }
+try { db.exec('alter table trainings add column sale_price_idr integer'); } catch { /* kolom sudah ada */ }
+try { db.exec('alter table trainings add column sale_ends_at text'); } catch { /* kolom sudah ada */ }
 try { db.exec('alter table trainings add column slug text'); } catch { /* kolom sudah ada */ }
 try { db.exec('alter table trainings add column owner_id text'); } catch { /* kolom sudah ada */ }
 try { db.exec('alter table certificates add column owner_name text'); } catch { /* kolom sudah ada */ }
@@ -81,14 +83,21 @@ const bannerUrl = value => {
   return s;
 };
 
+// Sama dengan price_now di migrasi Supabase.
+const priceNow = t => t.sale_price_idr != null && (!t.sale_ends_at || new Date(t.sale_ends_at) > new Date()) ? t.sale_price_idr : t.price_idr;
+
 function trainingInput(body) {
   const title = text(body.title, 'Judul', 200);
   if (!title) fail(400, 'Judul wajib diisi.');
+  const sale = body.sale_price_idr == null ? null : positive(body.sale_price_idr, 'Harga diskon');
+  if (sale !== null && sale >= positive(body.price_idr, 'Harga')) fail(400, 'Harga diskon harus lebih rendah dari harga normal.');
   return {
     title,
     description: text(body.description, 'Deskripsi', 20_000_000),
     duration_minutes: positive(body.duration_minutes ?? 60, 'Durasi'),
     price_idr: positive(body.price_idr, 'Harga'),
+    sale_price_idr: sale,
+    sale_ends_at: body.sale_ends_at ? new Date(body.sale_ends_at).toISOString() : null,
     lynk_url: httpsUrl(body.lynk_url, 'Tautan Lynk.id', false),
     lynk_title: text(body.lynk_title, 'Judul produk Lynk.id', 200) || null,
     banner_url: bannerUrl(body.banner_url),
@@ -116,7 +125,7 @@ function fillSlugs() {
 }
 function publicTrainings() {
   fillSlugs();
-  return all('select id, slug, title, description, duration_minutes, price_idr, banner_url, owner_id from trainings where is_published = 1')
+  return all('select id, slug, title, description, duration_minutes, price_idr, sale_price_idr, sale_ends_at, banner_url, owner_id from trainings where is_published = 1')
     .map(t => ({ ...t, owner: get('select full_name, avatar_url, headline from users where id = ?', t.owner_id) }));
 }
 function trainingPage(slug) {
@@ -196,10 +205,12 @@ function publicProfile(id) {
 
 // Sama dengan apply_lynk_payment di migrasi Supabase.
 function applyLynkPayment(eventId, orderId, email, title, price, refId) {
-  const base = 'select o.id from orders o join classes c on c.id = o.class_id join trainings t on t.id = c.training_id where o.status = \'pending\' and c.status = \'open\' and julianday(c.starts_at) + t.duration_minutes / 1440.0 > julianday(\'now\')';
+  const base = 'select o.id, o.amount_idr, t.price_idr, t.sale_price_idr, t.sale_ends_at from orders o join classes c on c.id = o.class_id join trainings t on t.id = c.training_id where o.status = \'pending\' and c.status = \'open\' and julianday(c.starts_at) + t.duration_minutes / 1440.0 > julianday(\'now\')';
   // Dengan id pesanan: harga produk harus cukup, dan jangan menebak lewat email kalau tidak cocok.
+  // Pesanan yang dibuat sebelum diskon juga boleh dibayar dengan harga diskon.
+  const enough = o => o && price >= Math.min(o.amount_idr, priceNow(o)) ? o : undefined;
   const order = orderId !== null
-    ? get(base + ' and o.id = lower(trim(?)) and ? >= o.amount_idr', orderId, price)
+    ? enough(get(base + ' and o.id = lower(trim(?))', orderId))
     : get(base + ' and lower(o.buyer_email) = lower(trim(?)) and lower(trim(t.lynk_title)) = lower(trim(?)) order by o.created_at desc limit 1', email, title);
   if (!order) return null;
   run('update orders set status = \'paid\', paid_at = ?, lynk_ref_id = ? where id = ?', now(), refId, order.id);
@@ -285,8 +296,8 @@ function route(method, path, body, user, headers) {
     needAdmin();
     const t = trainingInput({ owner_id: user.id, ...body });
     uniqueLynkTitle(t.lynk_title);
-    run('insert into trainings (id, title, description, duration_minutes, price_idr, lynk_url, lynk_title, banner_url, is_published, owner_id, created_at) values (?,?,?,?,?,?,?,?,?,?,?)',
-      randomUUID(), t.title, t.description, t.duration_minutes, t.price_idr, t.lynk_url, t.lynk_title, t.banner_url, t.is_published, t.owner_id, now());
+    run('insert into trainings (id, title, description, duration_minutes, price_idr, sale_price_idr, sale_ends_at, lynk_url, lynk_title, banner_url, is_published, owner_id, created_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      randomUUID(), t.title, t.description, t.duration_minutes, t.price_idr, t.sale_price_idr, t.sale_ends_at, t.lynk_url, t.lynk_title, t.banner_url, t.is_published, t.owner_id, now());
     return { ok: true };
   }
   if (resource === 'trainings' && method === 'PATCH' && id) {
@@ -298,8 +309,8 @@ function route(method, path, body, user, headers) {
     }
     const t = trainingInput({ ...old, ...body });
     uniqueLynkTitle(t.lynk_title, id);
-    run('update trainings set title = ?, description = ?, duration_minutes = ?, price_idr = ?, lynk_url = ?, lynk_title = ?, banner_url = ?, is_published = ?, owner_id = ? where id = ?',
-      t.title, t.description, t.duration_minutes, t.price_idr, t.lynk_url, t.lynk_title, t.banner_url, t.is_published, t.owner_id, id);
+    run('update trainings set title = ?, description = ?, duration_minutes = ?, price_idr = ?, sale_price_idr = ?, sale_ends_at = ?, lynk_url = ?, lynk_title = ?, banner_url = ?, is_published = ?, owner_id = ? where id = ?',
+      t.title, t.description, t.duration_minutes, t.price_idr, t.sale_price_idr, t.sale_ends_at, t.lynk_url, t.lynk_title, t.banner_url, t.is_published, t.owner_id, id);
     return { ok: true };
   }
 
@@ -358,13 +369,13 @@ function route(method, path, body, user, headers) {
 
   if (resource === 'orders' && method === 'POST' && !id) {
     needUser();
-    const found = get('select c.*, t.price_idr, t.is_published from classes c join trainings t on t.id = c.training_id where c.id = ?', String(body.class_id ?? ''));
+    const found = get('select c.*, t.price_idr, t.sale_price_idr, t.sale_ends_at, t.is_published from classes c join trainings t on t.id = c.training_id where c.id = ?', String(body.class_id ?? ''));
     if (!found || found.status !== 'open' || !found.is_published || new Date(found.starts_at) <= new Date()) fail(400, 'Kelas ini tidak dibuka untuk pendaftaran.');
     if (found.teacher_id === user.id) fail(400, 'Kamu pengajar kelas ini.');
     if (get('select 1 ok from orders where class_id = ? and buyer_id = ?', found.id, user.id)) return { ok: true };
     if (paidCount(found.id) >= found.capacity) fail(409, 'Kelas sudah penuh.');
     // Harga dan email tidak diambil dari kiriman pembeli.
-    run('insert into orders (id, class_id, buyer_id, buyer_email, amount_idr, created_at) values (?,?,?,?,?,?)', randomUUID(), found.id, user.id, user.email, found.price_idr, now());
+    run('insert into orders (id, class_id, buyer_id, buyer_email, amount_idr, created_at) values (?,?,?,?,?,?)', randomUUID(), found.id, user.id, user.email, priceNow(found), now());
     return { ok: true };
   }
   if (resource === 'orders' && id) {
@@ -388,8 +399,8 @@ function route(method, path, body, user, headers) {
       const messageId = 'LOCAL_' + Date.now() + '_' + refId.slice(0, 6);
       const payload = { event: 'payment.received', data: { message_action: 'SUCCESS', message_code: '0', message_id: messageId, message_data: {
         createdAt: now(), customer: { email: body.email || order.buyer_email, name: user.full_name, phone: '' },
-        items: [{ title: training.lynk_title ?? '', price: order.amount_idr, qty: 1, utm_params: { utm_source: 'padepokanagile', utm_content: order.id } }], refId,
-        totals: { grandTotal: order.amount_idr, totalPrice: order.amount_idr, totalItem: 1 },
+        items: [{ title: training.lynk_title ?? '', price: priceNow(training), qty: 1, utm_params: { utm_source: 'padepokanagile', utm_content: order.id } }], refId,
+        totals: { grandTotal: priceNow(training), totalPrice: priceNow(training), totalItem: 1 },
       } } };
       const raw = JSON.stringify(payload);
       const timestamp = String(Math.floor(Date.now() / 1000));
