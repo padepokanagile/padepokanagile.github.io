@@ -16,7 +16,7 @@ import imageIcon from 'bootstrap-icons/icons/image.svg?raw';
 import linkIcon from 'bootstrap-icons/icons/link-45deg.svg?raw';
 import undoIcon from 'bootstrap-icons/icons/arrow-counterclockwise.svg?raw';
 import { esc } from './public';
-import { rich, safeLink } from './rich-text';
+import { rich, safeLink, safeVideo } from './rich-text';
 
 export interface Editing { element: HTMLElement; value(upload: (image: Blob) => Promise<string>): Promise<string>; destroy(): void }
 
@@ -27,6 +27,14 @@ const Picture = Node.create({
   addAttributes: () => ({ src: { default: '' }, alt: { default: '' } }),
   parseHTML: () => [{ tag: 'img[src]' }],
   renderHTML: ({ HTMLAttributes }) => ['img', HTMLAttributes],
+});
+
+// Hanya supaya video yang sudah ada di deskripsi tidak hilang saat disimpan ulang.
+const Video = Node.create({
+  name: 'video', group: 'block', atom: true, draggable: true,
+  addAttributes: () => ({ src: { default: '' } }),
+  parseHTML: () => [{ tag: 'video[src]', getAttrs: element => safeVideo(element.getAttribute('src') ?? '') && null }],
+  renderHTML: ({ HTMLAttributes }) => ['video', HTMLAttributes],
 });
 
 // Di editor selalu terbuka, karena <details> asli membuka dan menutup sendiri saat diketik.
@@ -166,7 +174,7 @@ export function edit(label: string, current: string, say: (text: string) => void
         heading: { levels: [3] }, bulletList: false, blockquote: false, code: false, codeBlock: false, horizontalRule: false, strike: false, underline: false,
         link: { openOnClick: false, defaultProtocol: 'https', HTMLAttributes: { target: null, rel: null }, isAllowedUri: safeLink },
       }),
-      Bullets, Picture, Fold, FoldTitle, FoldKeys,
+      Bullets, Picture, Video, Fold, FoldTitle, FoldKeys,
     ],
     content: rich(current),
     editorProps: {

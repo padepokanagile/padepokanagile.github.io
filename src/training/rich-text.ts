@@ -8,6 +8,9 @@ const isRich = (text: string) => /^<(p|h3|ul|ol|details|img)[ >]/.test(text);
 export const safeLink = (href: string) => /^(https?:\/\/|mailto:)[^\s"'<>]+$/i.test(href);
 const safeImage = (src: string) => /^(https:\/\/[^\s"'<>]+|data:image\/jpeg;base64,[A-Za-z0-9+/=]+)$/.test(src);
 
+// Video tidak diunggah lewat editor: berkas .mp4 dan gambar awalnya (.jpg, nama sama) ada di public/video.
+export const safeVideo = (src: string) => /^\/video\/[\w-]+\.mp4$/.test(src);
+
 // Tanda milik data contoh dari seed.mjs.
 export const summary = (description: string) => description.replace(/\s*\[contoh\](?=(<\/\w+>)*$)/, '').trim();
 
@@ -20,13 +23,18 @@ export function rich(description: string): string {
   const open: string[] = [];
   let html = '';
   for (const token of text.split(/(<[^<>]*>)/)) {
-    const tag = /^<(\/?)(p|br|strong|em|h3|ul|ol|li|a|img|details|summary)((?: [a-z-]+="[^"]*")*)>$/.exec(token);
+    const tag = /^<(\/?)(p|br|strong|em|h3|ul|ol|li|a|img|video|details|summary)((?: [a-z-]+="[^"]*")*)>$/.exec(token);
     if (!tag) { html += esc(decode(token)); continue; }
     const [, closing, name, attributes] = tag;
     const attribute = (key: string) => decode(new RegExp(` ${key}="([^"]*)"`).exec(attributes)?.[1] ?? '');
     if (name === 'br') { html += '<br>'; continue; }
     if (name === 'img') {
       if (safeImage(attribute('src'))) html += `<img src="${esc(attribute('src'))}" alt="${esc(attribute('alt'))}" loading="lazy" referrerpolicy="no-referrer">`;
+      continue;
+    }
+    if (name === 'video') {
+      const src = attribute('src');
+      if (!closing && safeVideo(src)) html += `<video src="${src}" poster="${src.replace(/mp4$/, 'jpg')}" aria-label="Video tanpa suara" autoplay muted loop playsinline controls preload="metadata"></video>`;
       continue;
     }
     if (closing) {
@@ -49,5 +57,5 @@ const plain = (description: string) =>
 // Paragraf pembukanya sebagai teks polos, untuk kartu kelas, pratinjau tautan, dan mesin pencari.
 export function excerpt(description: string) {
   const text = summary(description);
-  return (isRich(text) && plain(text.split(/<(?:h3|ul|ol|img|details)[ >]/)[0])) || plain(text);
+  return (isRich(text) && plain(text.split(/<(?:h3|ul|ol|img|video|details)[ >]/)[0])) || plain(text);
 }
