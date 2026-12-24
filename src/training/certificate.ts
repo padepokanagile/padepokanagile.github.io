@@ -103,8 +103,9 @@ export async function certificateSvg(c: PublicCertificate, url: string): Promise
     let label = fit(who, 17, 14, column, 1, '700 ' + HEAD);
     if (label.lines.length > 1) label = fit(who, 14, 9, column, 2, '700 ' + HEAD);
     const last = 667 + (label.lines.length - 1) * (label.size + 3);
-    const drawn = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(image ?? '') ? `<image x="${x + 8}" y="${638 - room}" width="${Math.min(column - 16, 190)}" height="${room}" preserveAspectRatio="xMinYMax meet" href="${image}"/>` : '';
-    return drawn + `<path d="M${x} 641h${column}" stroke="${NAVY}" stroke-width="2"/>` + label.lines.map((line, n) => text(667 + n * (label.size + 3), label.size, line, NAVY, HEAD, 700, x)).join('')
+    const drawn = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(image ?? '') ? `<image x="${x + 8}" y="${647 - room}" width="${Math.min(column - 16, 190)}" height="${room}" preserveAspectRatio="xMinYMax meet" href="${image}"/>` : '';
+    // Ujung bawah tanda tangan sedikit melewati garis, seperti ditulis di atasnya.
+    return `<path d="M${x} 641h${column}" stroke="${NAVY}" stroke-width="2"/>` + drawn + label.lines.map((line, n) => text(667 + n * (label.size + 3), label.size, line, NAVY, HEAD, 700, x)).join('')
       + text(last + 24, 16, role, BLUE, BODY, 400, x);
   }).join('');
 
@@ -134,7 +135,7 @@ export async function certificateSvg(c: PublicCertificate, url: string): Promise
     ${name.lines.map((line, i) => text(266 - (name.lines.length - 1 - i) * (name.size + 3), name.size, line, NAVY, HEAD, 700)).join('')}
     <path d="M193 290h741" stroke="${NAVY}" stroke-width="2"/>
     ${middle.join('')}
-    ${signatures(Math.min(88, 638 - (y + 25) - 10))}
+    ${signatures(Math.min(88, 647 - (y + 25) - 10))}
     ${text(740, 13.2, 'Sertifikat partisipasi ini menyatakan kehadiran dan keikutsertaan, bukan sertifikasi kompetensi.', '#5a6b87')}
     ${qr(url, 945, 587, 145)}
     <rect y="762" width="${W}" height="32" fill="${NAVY}"/>
