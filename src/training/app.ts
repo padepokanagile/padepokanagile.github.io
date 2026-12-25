@@ -6,6 +6,7 @@ import * as backend from './backend';
 import { bannerField, type BannerField } from './banner-field';
 import { richField, type RichField } from './rich-field';
 import { excerpt } from './rich-text';
+import { canRegister, lateNote } from './late';
 import { onSale, priceNow, rupiah, saleEnd, slashed } from './price';
 import { signatureField, type SignatureField } from './signature-field';
 import { forgetWish, wantToBuy, wish } from './purchase';
@@ -65,7 +66,7 @@ const upcoming = (c: Class) => new Date(c.starts_at) > new Date();
 // Tanggal WIB sebuah waktu, sebagai YYYY-MM-DD.
 const dayKey = (date: string | Date) => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Jakarta' }).format(new Date(date));
 const dayLabel = (key: string, options: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }) => new Intl.DateTimeFormat('id-ID', { ...options, timeZone: 'UTC' }).format(new Date(key + 'T00:00:00Z'));
-const openClasses = () => state!.classes.filter(c => c.status === 'open' && upcoming(c) && training(c.training_id)?.is_published);
+const openClasses = () => state!.classes.filter(c => c.status === 'open' && canRegister(c.starts_at) && training(c.training_id)?.is_published);
 // Selesai dihitung dari waktu mulai ditambah durasi, supaya tautan ruang tetap ada selama kelas berlangsung.
 const finished = (c: Class) => new Date(c.starts_at).getTime() + (training(c.training_id)?.duration_minutes ?? 60) * 60000 < Date.now();
 
@@ -145,12 +146,14 @@ function classCard(c: Class) {
   else if (order) action = payPrompt(order);
   else if (c.teacher_id === state!.user?.id) action = '<p class="muted">Kamu pengajar kelas ini.</p>';
   else action = `<div class="buy"><div class="price">${onSale(t) ? `<div>${slashed(t)}</div>` : ''}${rupiah(priceNow(t))}<span>per orang</span>${saleEnd(t) ? `<span class="end">${saleEnd(t)}</span>` : ''}</div>${full ? '<span class="tag cancelled">Penuh</span>' : `<button class="btn gold" data-do="buy" data-id="${c.id}">Daftar</button>`}</div>`;
+  const late = !order && !full && c.teacher_id !== state!.user?.id ? lateNote(c.starts_at) : '';
   return `<article class="card" id="kelas-${c.id}" style="--c:${accent(t.id)}">
     ${banner(t)}
     <div class="info">${cardTop(c, t)}
     <button class="teacher" data-do="profile" data-id="${c.teacher_id}" aria-label="Lihat profil ${esc(c.teacher_name)}">${face(c.teacher_name, c.teacher_avatar, 48)}<div><span>Pengajar</span><strong>${esc(c.teacher_name)}</strong>${c.teacher_headline ? `<em>${esc(c.teacher_headline)}</em>` : ''}<i>Lihat profil</i></div></button></div>
     ${teaser(t)}
     <div class="seats"><div class="bar"><i style="width:${Math.min(100, Math.round(c.paid / c.capacity * 100))}%"></i></div><span>${full ? 'Semua kursi terisi' : `Sisa ${left} dari ${c.capacity} kursi`}</span></div>
+    ${late ? `<p class="muted">${late}</p>` : ''}
     ${action}
   </article>`;
 }
@@ -202,7 +205,7 @@ function showProfile(teacherId: string) {
   const classes = state!.classes.filter(c => c.teacher_id === teacherId);
   const c = classes[0];
   if (!c) return;
-  const open = classes.filter(c => c.status === 'open' && upcoming(c));
+  const open = classes.filter(c => c.status === 'open' && canRegister(c.starts_at));
   const said = state!.testimonials.filter(q => q.about === 'teacher' && q.teacher_id === teacherId).slice(0, 5);
   dialog.innerHTML = `<button class="close" data-do="close-profile" aria-label="Tutup">×</button>
     <div class="head">${face(c.teacher_name, c.teacher_avatar, 112)}

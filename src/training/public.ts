@@ -1,4 +1,5 @@
 // Halaman publik (sertifikat dan profil): baca satu data lewat id di alamatnya, tanpa masuk dan tanpa supabase-js.
+import { registrationCutoff } from './late';
 import type { About, PublicCertificate, PublicProfile, Testimonial, TrainingPage } from './types';
 
 const { PUBLIC_SUPABASE_URL: url, PUBLIC_SUPABASE_KEY: key, PUBLIC_API_URL: api } = import.meta.env;
@@ -32,7 +33,7 @@ export async function getTraining(slug: string): Promise<TrainingPage | null> {
   if (!url) return json(local + '/trainings/' + encodeURIComponent(slug));
   const query = new URLSearchParams({
     select: fields + ',classes(id,starts_at,capacity,teacher_id,teacher:profiles!teacher_id(full_name,avatar_url,headline))',
-    slug: 'eq.' + slug, is_published: 'eq.true', 'classes.status': 'eq.open', 'classes.starts_at': 'gt.' + new Date().toISOString(), 'classes.order': 'starts_at',
+    slug: 'eq.' + slug, is_published: 'eq.true', 'classes.status': 'eq.open', 'classes.starts_at': 'gt.' + registrationCutoff(), 'classes.order': 'starts_at',
   });
   const [[training], counts] = await Promise.all([
     json(url + '/rest/v1/trainings?' + query),
