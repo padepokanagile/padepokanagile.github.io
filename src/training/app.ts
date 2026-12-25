@@ -431,6 +431,9 @@ function viewAdmin() {
   const { pendingClasses, pendingOrders } = waiting();
   const describe = (classId: string) => { const c = state!.classes.find(c => c.id === classId); return c ? esc(training(c.training_id)?.title) + ', ' + when(c.starts_at) : ''; };
   const pendingSigns = pendingSignatures();
+  // Pesanan lunas hilang dari daftar tunggu, jadi tampilkan di sini supaya admin tahu pembayarannya sudah dikenali.
+  const paidClasses = state!.classes.filter(c => !finished(c)).sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+    .map(c => ({ c, people: state!.orders.filter(o => o.class_id === c.id && o.status === 'paid') })).filter(({ people }) => people.length);
   return `${pendingSigns.length ? `<h2>Tanda tangan yang menunggu persetujuan</h2>
     <p class="muted">Periksa apakah tanda tangannya terbaca dan cocok dengan orangnya. Setelah disetujui, tanda tangan ini tercetak di sertifikat kelasnya.</p>
     <table>${pendingSigns.map(s => { const name = state!.people.find(p => p.id === s.user_id)?.full_name ?? ''; return `<tr>
@@ -442,9 +445,15 @@ function viewAdmin() {
       <td><div class="who">${face(c.teacher_name, c.teacher_avatar, 40)}<div><b>${esc(training(c.training_id)?.title)}</b><br><span class="muted">${when(c.starts_at)} · ${esc(c.teacher_name)} · kuota ${c.capacity}</span>${signatureOf(c.teacher_id)?.image ? '' : `<br><span class="tag">${signatureOf(c.teacher_id)?.draft ? 'Periksa tanda tangannya dulu' : 'Pengajar belum mengirim tanda tangan'}</span>`}</div></div></td>
       <td><div class="row"><button class="btn" data-do="approve" data-id="${c.id}" ${signatureOf(c.teacher_id)?.image ? '' : 'disabled'}>Setujui</button><button class="btn ghost" data-do="cancel-class" data-id="${c.id}">Tolak</button></div></td>
     </tr>`).join('')}</table>` : '<p class="empty">Tidak ada.</p>'}
+    <h2>Peserta yang sudah lunas</h2>
+    ${paidClasses.length ? `<table>${paidClasses.map(({ c, people }) => `<tr><th colspan="2">${describe(c.id)} · ${people.length} dari ${c.capacity} kursi${c.status === 'cancelled' ? ' · <span class="tag cancelled">Dibatalkan</span>' : ''}</th></tr>${people.map(o => `<tr>
+      <td><div class="who">${face(o.buyer_name, o.buyer_avatar, 40)}<div><b>${esc(o.buyer_name)}</b> &lt;${esc(o.buyer_email)}&gt;<br><span class="muted">Lunas ${o.paid_at ? when(o.paid_at) : ''}</span></div></div></td>
+      <td class="muted">${o.lynk_ref_id ? `Otomatis dari Lynk.id<br>TRX ID ${esc(o.lynk_ref_id)}` : 'Ditandai admin'}</td>
+    </tr>`).join('')}`).join('')}</table>` : '<p class="empty">Belum ada untuk kelas mendatang.</p>'}
     <h2>Pesanan yang belum dibayar</h2>
+    ${pendingOrders.length ? '<p class="muted">Pembayaran yang berhasil di Lynk.id melunasi pesanan secara otomatis. Kalau di Lynk.id statusnya EXPIRED atau Pending, uangnya belum masuk, jadi jangan ditandai lunas. Email di Lynk.id bisa berbeda dari email di sini, jadi cocokkan juga jam pesanannya.</p>' : ''}
     ${pendingOrders.length ? `<table>${pendingOrders.map(o => `<tr>
-      <td><div class="who">${face(o.buyer_name, o.buyer_avatar, 40)}<div><b>${esc(o.buyer_name)}</b> &lt;${esc(o.buyer_email)}&gt;<br><span class="muted">${describe(o.class_id)} · ${rupiah(o.amount_idr)}</span></div></div></td>
+      <td><div class="who">${face(o.buyer_name, o.buyer_avatar, 40)}<div><b>${esc(o.buyer_name)}</b> &lt;${esc(o.buyer_email)}&gt;<br><span class="muted">Kelas: ${describe(o.class_id)} · ${rupiah(o.amount_idr)}<br>Dipesan: ${when(o.created_at)}</span></div></div></td>
       <td><button class="btn ghost" data-do="mark-paid" data-id="${o.id}">Tandai lunas</button></td>
     </tr>`).join('')}</table>` : '<p class="empty">Tidak ada.</p>'}
     ${pendingReviews().length ? `<h2>Testimoni yang menunggu persetujuan</h2>
