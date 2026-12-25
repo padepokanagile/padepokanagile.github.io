@@ -30,7 +30,9 @@ let filter = '';
 let day = ''; // tanggal terpilih di kalender, YYYY-MM-DD (WIB)
 let month = ''; // bulan yang tampil di kalender, YYYY-MM
 let busy = false; // mencegah klik ganda mengirim permintaan dua kali
-let mine: 'ikuti' | 'riwayat' | 'ajar' | 'training' | 'profil' = 'ikuti';
+let mine: 'ikuti' | 'riwayat' | 'profil' = 'ikuti'; // bagian di tab Kelas saya (sebagai peserta)
+let teach: 'mendatang' | 'selesai' | 'batal' | 'baru' | 'training' | 'ttd' = 'mendatang'; // bagian di tab Mengajar
+const opened = new Map<string, boolean>(); // baris kelas yang dibuka atau ditutup pengguna, supaya tetap begitu saat halaman digambar ulang
 
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 // Tautan berasal dari isian pengguna, jadi hanya https yang boleh menjadi href.
@@ -291,7 +293,6 @@ function viewSchedule() {
 // Daftar hadir untuk pengajar, tersedia sejak kelas dimulai. Yang dicentang mendapat sertifikat.
 function attendance(c: Class, people: Order[]) {
   return `<form class="attendance" data-form="attendance" data-key="${c.id}">
-    <h4>Kehadiran</h4>
     <p class="muted">Centang peserta yang hadir. Mereka langsung mendapat sertifikat, dan komentarmu ikut tercetak di sana. Siapa pun yang punya tautan sertifikatnya bisa membacanya.</p>
     <ul class="people">${people.map(o => {
       const s = state!.certificates.find(s => s.class_id === c.id && s.user_id === o.buyer_id);
@@ -346,46 +347,85 @@ function viewOwned(owned: Training[]) {
       <td><span class="tag ${t.is_published ? 'open' : 'cancelled'}">${t.is_published ? 'Tampil' : 'Draf'}</span></td>
       <td><div class="row"><button class="btn ghost" data-do="edit" data-id="${t.id}">Ubah isi</button>${t.is_published ? `<a class="textlink" href="/kelas/${esc(t.slug)}/" target="_blank" rel="noopener">Lihat halaman</a>` : ''}</div></td>
     </tr>`).join('')}</table>
-    ${t ? trainingForm(t) : ''}
-    ${signaturePanel()}`;
+    ${t ? trainingForm(t) : ''}`;
+}
+
+function subnav(label: string, action: string, current: string, items: readonly (readonly [string, string, number])[]) {
+  return `<nav class="subtabs" aria-label="${label}">${items.map(([id, text, count]) => `<button data-do="${action}" data-id="${id}" ${current === id ? 'aria-current="page"' : ''}>${text}${count ? ` <i>${count}</i>` : ''}</button>`).join('')}</nav>`;
 }
 
 function viewMine() {
   const user = state!.user;
-  if (!user) return '<h2>Kelas saya</h2><p class="empty">Masuk dulu untuk melihat kelas yang kamu ikuti dan membuka kelas baru.</p>';
+  if (!user) return '<h2>Kelas saya</h2><p class="empty">Masuk dulu untuk melihat kelas yang kamu ikuti.</p>';
   const mineClasses = state!.classes.filter(c => myOrder(c.id));
   const joined = mineClasses.filter(c => !finished(c));
   // Riwayat hanya berisi kelas yang dibayar dan benar-benar berjalan, terbaru di atas.
   const past = mineClasses.filter(c => finished(c) && c.status === 'open' && myOrder(c.id)?.status === 'paid').reverse();
-  const teaching = state!.classes.filter(c => c.teacher_id === user.id);
-  const published = state!.trainings.filter(t => t.is_published);
-  const owned = state!.trainings.filter(t => t.owner_id === user.id);
-  if (mine === 'training' && !owned.length) mine = 'ikuti';
-  const subtabs = [['ikuti', 'Saya ikuti', joined.length], ['riwayat', 'Riwayat', past.length], ['ajar', 'Saya ajar', teaching.length], ...(owned.length ? [['training', 'Training saya', owned.length] as const] : []), ['profil', 'Profil saya', 0]] as const;
-  const nav = `<nav class="subtabs" aria-label="Kelas saya">${subtabs.map(([id, label, count]) => `<button data-do="mine" data-id="${id}" ${mine === id ? 'aria-current="page"' : ''}>${label}${count ? ` <i>${count}</i>` : ''}</button>`).join('')}</nav>`;
+  const subtabs = [['ikuti', 'Saya ikuti', joined.length], ['riwayat', 'Riwayat', past.length], ['profil', 'Profil saya', 0]] as const;
+  const nav = subnav('Kelas saya', 'mine', mine, subtabs);
   if (mine === 'profil') return nav + myCertificates() + profileForm();
-  if (mine === 'training') return nav + viewOwned(owned);
   if (mine === 'riwayat') return `${nav}<h2>Kelas yang sudah selesai</h2>
     ${past.length ? `<div class="grid">${past.map(pastCard).join('')}</div>` : '<p class="empty">Belum ada. Kelas yang kamu ikuti pindah ke sini setelah selesai.</p>'}`;
-  if (mine === 'ikuti') return `${nav}<h2>Kelas yang saya ikuti</h2>
+  return `${nav}<h2>Kelas yang saya ikuti</h2>
     ${joined.length ? `<div class="grid">${joined.map(classCard).join('')}</div>` : '<p class="empty">Tidak ada kelas mendatang yang kamu ikuti. <button class="textlink" data-do="tab" data-id="jadwal">Lihat jadwal</button></p>'}`;
-  return `${nav}<h2>Kelas yang saya ajar</h2>
-    ${teaching.length ? `<div class="grid">${teaching.map(c => {
-      const t = training(c.training_id);
-      const people = state!.orders.filter(o => o.class_id === c.id && o.status === 'paid');
-      return `<article class="card" style="--c:${accent(c.training_id)}">
-        ${t ? banner(t) + cardTop(c, t) : ''}
-        <p><span class="tag ${c.status}">${c.status === 'open' && finished(c) ? 'Selesai' : c.status === 'pending' && !upcoming(c) ? 'Lewat waktu' : statusLabel[c.status]}</span></p>
-        <p class="meta">Peserta lunas: ${people.length} dari ${c.capacity}</p>
-        ${!people.length ? '' : c.status === 'open' && !upcoming(c) ? attendance(c, people) : `<ul class="people">${people.map(o => `<li>${face(o.buyer_name, o.buyer_avatar, 32)}<span>${esc(o.buyer_name)}<br><span class="muted">${esc(o.buyer_email)}</span></span></li>`).join('')}</ul>`}
-        <div class="row">
-          ${c.meeting_url ? `<a class="btn ghost" href="${link(c.meeting_url)}" target="_blank" rel="noopener">${icon(videoIcon)}Ruang kelas</a>` : ''}
-          ${c.status !== 'cancelled' && !finished(c) ? `<button class="btn ghost" data-do="cancel-class" data-id="${c.id}">Batalkan kelas</button>` : ''}
-        </div>
-      </article>`; }).join('')}</div>` : '<p class="empty">Kamu belum membuka kelas.</p>'}
-    ${signaturePanel()}
-    <h2>Buka kelas baru</h2>
-    ${!(signatureOf(user.id)?.image || signatureOf(user.id)?.draft) ? '<p class="empty">Kirim tanda tanganmu dulu di atas. Setelah itu kamu bisa langsung mengajukan kelas.</p>' : published.length ? `<form class="form panel" data-form="class">
+}
+
+// Tab Mengajar: semua urusan pengajar dan Product Owner, terpisah dari kelas yang diikuti sebagai peserta.
+const taught = () => state!.classes.filter(c => c.teacher_id === state!.user?.id);
+const participants = (c: Class) => state!.orders.filter(o => o.class_id === c.id && o.status === 'paid');
+const issued = (c: Class) => state!.certificates.filter(s => s.class_id === c.id).length;
+// Sudah selesai dan ada pesertanya, tapi belum satu pun mendapat sertifikat.
+const needsAttendance = (c: Class) => c.status === 'open' && finished(c) && participants(c).length > 0 && !issued(c);
+const isTeacher = () => { const id = state!.user?.id; return !!id && (taught().length > 0 || state!.trainings.some(t => t.owner_id === id) || !!signatureOf(id)); };
+
+function taughtRow(c: Class) {
+  const t = training(c.training_id);
+  const people = participants(c), certs = issued(c);
+  const started = !upcoming(c), over = finished(c), open = c.status === 'open';
+  const tag = c.status === 'cancelled' ? ['cancelled', 'Dibatalkan'] : c.status === 'pending' ? started ? ['cancelled', 'Tidak sempat disetujui'] : ['', 'Menunggu persetujuan admin']
+    : over ? !people.length ? ['cancelled', 'Tanpa peserta'] : certs ? ['open', certs + ' sertifikat terbit'] : ['', 'Kehadiran belum dicatat'] : started ? ['open', 'Sedang berlangsung'] : null;
+  const live = c.status !== 'cancelled' && !over && !(c.status === 'pending' && started);
+  const list = `<ul class="people">${people.map(o => `<li>${face(o.buyer_name, o.buyer_avatar, 32)}<span>${esc(o.buyer_name)}<br><span class="muted">${esc(o.buyer_email)}</span></span></li>`).join('')}</ul>`;
+  const expanded = opened.get(c.id) ?? (needsAttendance(c) || (open && started && !over));
+  return `<article class="taught" style="--c:${accent(c.training_id)}">
+    <div class="date"><b>${part(c.starts_at, { day: 'numeric' })}</b><span>${part(c.starts_at, { month: 'short' })}</span></div>
+    <div class="what"><h3>${t ? pageLink(t) : ''}</h3>
+      <p class="muted">${part(c.starts_at, { weekday: 'long' })}, ${part(c.starts_at, { hour: '2-digit', minute: '2-digit' })} WIB · ${t?.duration_minutes ?? 60} menit · ${people.length} dari ${c.capacity} peserta</p>
+      ${tag ? `<span class="tag ${tag[0]}">${tag[1]}</span>` : ''}</div>
+    ${live ? `<div class="row">${c.meeting_url ? `<a class="btn" href="${link(c.meeting_url)}" target="_blank" rel="noopener">${icon(videoIcon)}Ruang kelas</a>` : ''}<button class="textlink" data-do="cancel-class" data-id="${c.id}">Batalkan</button></div>` : ''}
+    ${people.length ? `<details data-class="${c.id}" ${expanded ? 'open' : ''}><summary>${open && started ? 'Kehadiran dan sertifikat' : 'Lihat peserta'}</summary>${open && started ? attendance(c, people) : list}</details>` : ''}
+  </article>`;
+}
+
+function viewTeaching() {
+  const user = state!.user!;
+  const all = taught();
+  const lost = (c: Class) => c.status === 'cancelled' || (c.status === 'pending' && !upcoming(c));
+  const next = all.filter(c => !lost(c) && !finished(c)).sort((x, y) => x.starts_at.localeCompare(y.starts_at));
+  const latest = (list: Class[]) => list.sort((x, y) => y.starts_at.localeCompare(x.starts_at));
+  const done = latest(all.filter(c => !lost(c) && finished(c)));
+  const off = latest(all.filter(lost));
+  const owned = state!.trainings.filter(t => t.owner_id === user.id);
+  if ((teach === 'training' && !owned.length) || (teach === 'batal' && !off.length)) teach = 'mendatang';
+  const nav = subnav('Mengajar', 'teach', teach, [['mendatang', 'Mendatang', next.length], ['selesai', 'Selesai', done.length], ...(off.length ? [['batal', 'Batal', off.length] as const] : []), ['baru', 'Buka kelas', 0], ...(owned.length ? [['training', 'Training saya', owned.length] as const] : []), ['ttd', 'Tanda tangan', 0]]);
+  const rows = (list: Class[], empty: string) => list.length ? `<div class="taught-list">${list.map(taughtRow).join('')}</div>` : `<p class="empty">${empty}</p>`;
+  if (teach === 'selesai') return `${nav}<h2>Kelas yang sudah selesai</h2>${rows(done, 'Belum ada. Kelasmu pindah ke sini setelah selesai, dan kehadirannya bisa dicatat di sini.')}`;
+  if (teach === 'batal') return `${nav}<h2>Kelas yang batal</h2>${rows(off, '')}`;
+  if (teach === 'training') return nav + viewOwned(owned);
+  if (teach === 'ttd') return nav + signaturePanel();
+  if (teach === 'baru') return nav + openClassForm();
+  const waitingCount = done.filter(needsAttendance).length;
+  return `${nav}<h2>Kelas mendatang</h2>
+    ${waitingCount ? `<p class="todo">${waitingCount} kelas selesai belum dicatat kehadirannya, jadi pesertanya belum mendapat sertifikat. <button class="textlink" data-do="teach" data-id="selesai">Catat sekarang</button></p>` : ''}
+    ${rows(next, 'Tidak ada kelas mendatang. <button class="textlink" data-do="teach" data-id="baru">Buka kelas</button>')}`;
+}
+
+function openClassForm() {
+  const s = signatureOf(state!.user!.id);
+  const published = state!.trainings.filter(t => t.is_published);
+  if (!(s?.image || s?.draft)) return `<p class="empty">Kirim tanda tanganmu dulu. Setelah itu kamu bisa langsung mengajukan kelas.</p>${signaturePanel()}`;
+  return `<h2>Buka kelas baru</h2>
+    ${published.length ? `<form class="form panel" data-form="class">
       <label>Training<select name="training_id" required>${published.map(t => `<option value="${t.id}">${esc(t.title)} (${t.duration_minutes} menit, ${rupiah(priceNow(t))})</option>`).join('')}</select></label>
       <label>Waktu mulai (WIB)<input type="datetime-local" name="starts_at" required></label>
       <label>Kuota peserta<input type="number" name="capacity" min="1" value="20" required></label>
@@ -503,7 +543,7 @@ function render() {
   if (!state) return;
   if (paying) renderPay(); // lebih dulu: kalau pop-up tertutup, pesannya tampil di halaman
   const user = state.user;
-  if (!['jadwal', 'saya', 'admin', 'masuk'].includes(tab) || (tab === 'admin' && !user?.is_admin) || (tab === 'masuk' && user)) tab = 'jadwal';
+  if (!['jadwal', 'saya', 'mengajar', 'admin', 'masuk'].includes(tab) || (tab === 'mengajar' && !user) || (tab === 'admin' && !user?.is_admin) || (tab === 'masuk' && user)) tab = 'jadwal';
   account.innerHTML = user
     ? `${face(user.full_name, user.avatar_url, 36)}<span>${esc(user.full_name)}${user.is_admin ? ' (admin)' : ''}</span><button class="btn ghost" data-do="logout">Keluar</button>`
     : `<button class="btn" data-do="login">Masuk dengan Google</button>`;
@@ -515,7 +555,8 @@ function render() {
   if (focused?.do) heroExtra.querySelector<HTMLElement>(`[data-do="${focused.do}"][data-id="${focused.id}"]`)?.focus();
   const { pendingClasses, pendingOrders } = waiting();
   const pendingCount = pendingClasses.length + pendingOrders.length + state.events.length + (user?.is_admin ? pendingReviews().length + pendingSignatures().length : 0);
-  const tabs = [['jadwal', 'Jadwal'], ['saya', 'Kelas saya'], ...(user?.is_admin ? [['admin', 'Admin' + (pendingCount ? ` <i>${pendingCount}</i>` : '')]] : [])];
+  const unrecorded = taught().filter(needsAttendance).length;
+  const tabs = [['jadwal', 'Jadwal'], ['saya', 'Kelas saya'], ...(isTeacher() || tab === 'mengajar' ? [['mengajar', 'Mengajar' + (unrecorded ? ` <i>${unrecorded}</i>` : '')]] : []), ...(user?.is_admin ? [['admin', 'Admin' + (pendingCount ? ` <i>${pendingCount}</i>` : '')]] : [])];
   const login = !state.local ? `<h2>Masuk</h2><p class="muted">Pakai akun Google-mu untuk mendaftar atau membuka kelas.</p><button class="btn gold" data-do="login">Masuk dengan Google</button>` : `<h2>Masuk</h2>
     <p class="muted">Backend lokal belum tersambung ke Google. Untuk sementara, masuk dengan email apa saja; pengguna pertama otomatis menjadi admin.</p>
     <form class="form panel" data-form="login">
@@ -525,7 +566,7 @@ function render() {
     </form>`;
   draw(`<nav class="tabs">${tabs.map(([id, label]) => `<button data-do="tab" data-id="${id}" ${tab === id ? 'aria-current="page"' : ''}>${label}</button>`).join('')}</nav>
     ${notice && !paying ? `<p class="notice ${notice.bad ? 'bad' : ''}" role="status">${esc(notice.text)}</p>` : ''}
-    ${tab === 'masuk' && !user ? login : tab === 'admin' ? viewAdmin() : tab === 'saya' ? viewMine() : viewSchedule()}`);
+    ${tab === 'masuk' && !user ? login : tab === 'admin' ? viewAdmin() : tab === 'mengajar' ? viewTeaching() : tab === 'saya' ? viewMine() : viewSchedule()}`);
   const slot = document.getElementById('banner-input');
   const key = editing ?? '';
   if (!slot) bannerInput = null;
@@ -560,6 +601,11 @@ async function act(work: () => Promise<unknown>, done?: string, form?: HTMLFormE
   }
 }
 
+// Klik pada summary, bukan peristiwa toggle: toggle juga muncul saat halaman digambar ulang.
+root.addEventListener('click', event => {
+  const row = (event.target as HTMLElement).closest('summary')?.closest<HTMLDetailsElement>('details[data-class]');
+  if (row) opened.set(row.dataset.class!, !row.open);
+});
 document.addEventListener('click', event => {
   const target = (event.target as HTMLElement).closest<HTMLElement>('[data-do]');
   if (!target) return;
@@ -581,9 +627,12 @@ document.addEventListener('click', event => {
       document.getElementById('kelas-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); break;
     case 'again': tab = 'jadwal'; filter = id; day = ''; notice = null; history.replaceState(null, '', '#jadwal'); render(); document.querySelector('.chips')?.scrollIntoView({ behavior: 'smooth' }); break;
     case 'mine': mine = id as typeof mine; notice = null; render(); break;
+    case 'teach': teach = id as typeof teach; notice = null; render(); break;
     case 'profile': showProfile(id); break;
     case 'close-profile': dialog.close(); break;
-    case 'open-class': tab = 'saya'; mine = 'ajar'; history.replaceState(null, '', '#saya'); notice = null; render(); (document.querySelector('form[data-form=class]') ?? document.getElementById('tanda-tangan'))?.scrollIntoView({ behavior: 'smooth' }); break;
+    case 'open-class':
+      if (!state?.user) { tab = 'masuk'; notice = { text: 'Masuk dulu untuk membuka kelas.' }; render(); break; }
+      tab = 'mengajar'; teach = 'baru'; history.replaceState(null, '', '#mengajar'); notice = null; render(); document.querySelector('.tabs')?.scrollIntoView({ behavior: 'smooth' }); break;
     case 'login':
       if (state?.local === false) act(backend.loginGoogle);
       else { tab = 'masuk'; history.replaceState(null, '', '#masuk'); notice = null; render(); }
@@ -593,7 +642,7 @@ document.addEventListener('click', event => {
       return { text: paid ? 'Pembayaran sudah kami terima. Kamu sudah terdaftar.' : 'Pembayaran belum kami terima. Tunggu sebentar, lalu cek lagi.' };
     }); break;
     case 'resolve': act(() => backend.resolveEvent(id), 'Pembayaran ditandai sudah ditangani.'); break;
-    case 'logout': act(async () => { await backend.logout(); signatureInput = null; resigning = false; mine = 'ikuti'; editing = null; filter = ''; day = ''; }); break;
+    case 'logout': act(async () => { await backend.logout(); signatureInput = null; resigning = false; mine = 'ikuti'; teach = 'mendatang'; opened.clear(); editing = null; filter = ''; day = ''; }); break;
     case 'buy':
       if (!state?.user) { wantToBuy(id, true); tab = 'masuk'; notice = { text: 'Masuk dulu untuk mendaftar kelas.' }; render(); break; }
       act(async () => { await backend.buy(id); paying = id; }); break;
@@ -640,6 +689,7 @@ document.addEventListener('submit', event => {
     const classId = form.dataset.key!;
     const revoked = rows.filter(r => !r.attended && state!.certificates.some(s => s.class_id === classId && s.user_id === r.user_id)).length;
     if (revoked && !confirm(`${revoked} sertifikat akan dibatalkan dan tautannya tidak berlaku lagi. Lanjutkan?`)) return;
+    opened.set(classId, true); // tautan sertifikatnya langsung terlihat
     act(() => backend.saveAttendance(classId, rows), 'Kehadiran disimpan.', form);
   } else if (form.dataset.form === 'testimonial') {
     act(() => backend.saveTestimonial(...testimonialKey(form.dataset.key!), values.body), 'Terima kasih. Testimonimu tampil setelah disetujui admin.', form);
@@ -649,7 +699,7 @@ document.addEventListener('submit', event => {
     act(() => backend.login(values.email, values.name)).then(() => { if (state?.user) { tab = 'jadwal'; history.replaceState(null, '', '#jadwal'); render(); resumePurchase(); } });
   } else if (form.dataset.form === 'class') {
     // Isian datetime-local dibaca sebagai WIB, di mana pun perangkat penggunanya berada.
-    act(() => backend.createClass({ ...values, capacity: Number(values.capacity), starts_at: new Date(values.starts_at + ':00+07:00').toISOString() }), 'Kelas diajukan. Menunggu persetujuan admin.', form);
+    act(async () => { await backend.createClass({ ...values, capacity: Number(values.capacity), starts_at: new Date(values.starts_at + ':00+07:00').toISOString() }); teach = 'mendatang'; }, 'Kelas diajukan. Menunggu persetujuan admin.', form);
   } else if (form.dataset.form === 'training') {
     const input: Record<string, unknown> = { ...values, duration_minutes: Number(values.duration_minutes), ...(state?.user?.is_admin ? {
       price_idr: Number(values.price_idr), is_published: 'is_published' in values,
