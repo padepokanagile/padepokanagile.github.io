@@ -39,6 +39,7 @@ import Icon from '../../Icon.astro';
 </div>
 <dialog id="profile" aria-label="Profil pengajar"></dialog>
 <dialog id="pay" aria-labelledby="pay-title"></dialog>
+<dialog id="whatsapp" aria-labelledby="whatsapp-title"></dialog>
 <main class="wrap" id="app"><p class="muted">Memuat…</p></main>
 <footer class="wrap"><p>Dengan masuk atau mendaftar kelas, kamu menyetujui <a href="/ketentuan/">Ketentuan Layanan</a> dan <a href="/privasi/">Kebijakan Privasi</a> kami.</p></footer>
 <script>import '../../training/app.ts';</script>
@@ -198,6 +199,10 @@ import Icon from '../../Icon.astro';
   .price span.end{margin-top:2px;font-weight:400}
   del{font-weight:400;color:#52637b}
   .off{font-style:normal;font-size:12px;font-weight:700;letter-spacing:0;color:#a3341b;background:#fdece5;border-radius:6px;padding:2px 7px}
+  #whatsapp{width:min(92vw,460px)}
+  #whatsapp form{display:grid;gap:14px;margin:18px 0}
+  #whatsapp form .btn{justify-content:center}
+  #whatsapp .notice{position:static;box-shadow:none;margin:0}
   #pay{width:min(92vw,440px)}
   #pay h2{margin-right:36px}
   #pay .total{font-size:36px;font-weight:800;color:#1e3356;margin:18px 0 12px}

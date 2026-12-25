@@ -15,6 +15,7 @@ Butuh Node 24 atau lebih baru (backend memakai `node:sqlite`).
 ## Fitur training
 
 1. **Masuk.** Backend lokal belum tersambung ke Google: masuk dengan email apa saja. Pengguna pertama menjadi admin, atau atur `ADMIN_EMAILS=a@x.id,b@y.id` saat menjalankan `npm run api`.
+   Setelah masuk, setiap pengguna wajib mengisi nomor WhatsApp (tabel `contacts`). Nomornya hanya untuk urusan kelas, dan hanya terlihat oleh pemiliknya, admin, dan pengajar kelas yang sudah ia bayar. Jangan dipakai untuk promosi: itu janji di pop-up dan Kebijakan Privasi.
 2. **Admin membuat training** (judul, gambar banner, durasi, harga, tautan dan judul produk Lynk.id). Banner diunggah dan dipotong 5:2 di halaman itu, lalu disimpan di bucket Supabase Storage `banners`.
 3. **Pengguna membuka kelas** untuk sebuah training (jadwal, kuota, tautan ruang online). Sebelum pengajuan pertama, ia mengirim tanda tangan (digambar atau dari foto). Admin menyetujui tanda tangannya dulu, baru kelasnya; kelas tampil setelah itu. Tanda tangan Harindra tetap, di `src/training/ttd-harindra.png`; milik pengajar dan Product Owner ada di tabel `signatures`.
 4. **Pengguna membeli.** Pesanan dibuat, pembeli membayar di Lynk.id, lalu webhook Lynk.id melunasi pesanan. Tautan ruang online baru terlihat setelah lunas.

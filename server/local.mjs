@@ -27,7 +27,7 @@ db.exec([
 
 // Foto profil: nanti diisi dari akun Google; di lokal diisi oleh server/seed.mjs.
 // Profil pengajar (headline, bio, LinkedIn) ditulis sendiri oleh pengajarnya dan terlihat oleh calon peserta.
-for (const column of ['avatar_url', 'headline', 'bio', 'linkedin_url']) {
+for (const column of ['avatar_url', 'headline', 'bio', 'linkedin_url', 'whatsapp']) {
   try { db.exec('alter table users add column ' + column + ' text'); } catch { /* kolom sudah ada */ }
 }
 try { db.exec('alter table trainings add column banner_url text'); } catch { /* kolom sudah ada */ }
@@ -153,8 +153,8 @@ function state(user) {
     return { ...c, meeting_url: canJoin ? c.meeting_url : null, paid: paidCount(c.id) };
   });
   const orders = user ? all(
-    'select o.*, u.full_name buyer_name, u.avatar_url buyer_avatar from orders o join users u on u.id = o.buyer_id join classes c on c.id = o.class_id where o.buyer_id = ? or c.teacher_id = ? or ? order by o.created_at desc',
-    uid, uid, admin ? 1 : 0,
+    'select o.*, u.full_name buyer_name, u.avatar_url buyer_avatar, case when ? or o.buyer_id = ? or (o.status = \'paid\' and c.teacher_id = ?) then u.whatsapp end buyer_whatsapp from orders o join users u on u.id = o.buyer_id join classes c on c.id = o.class_id where o.buyer_id = ? or c.teacher_id = ? or ? order by o.created_at desc',
+    admin ? 1 : 0, uid, uid, uid, uid, admin ? 1 : 0,
   ) : [];
   const events = admin
     ? all('select id, email, item_titles, grand_total, ref_id, created_at from payment_events where matched_order_id is null and resolved_at is null order by created_at desc')
@@ -289,6 +289,13 @@ function route(method, path, body, user, headers) {
     if (!name) fail(400, 'Nama wajib diisi.');
     run('update users set full_name = ?, headline = ?, bio = ?, linkedin_url = ? where id = ?',
       name, text(body.headline, 'Peran', 120) || null, text(body.bio, 'Bio', 1200) || null, httpsUrl(body.linkedin_url, 'Tautan LinkedIn', false), user.id);
+    return { ok: true };
+  }
+
+  if (method === 'PATCH' && path === '/me/whatsapp') {
+    needUser();
+    if (!/^[1-9][0-9]{7,14}$/.test(String(body.whatsapp ?? ''))) fail(400, 'Nomor WhatsApp tidak valid.');
+    run('update users set whatsapp = ? where id = ?', body.whatsapp, user.id);
     return { ok: true };
   }
 
@@ -438,7 +445,7 @@ createServer(async (req, res) => {
     let body = {};
     if (raw) { try { body = JSON.parse(raw); } catch { fail(400, 'JSON tidak valid.'); } }
     const token = (req.headers.authorization ?? '').replace(/^Bearer /, '');
-    const user = token ? get('select u.id, u.email, u.full_name, u.is_admin, u.avatar_url, u.headline, u.bio, u.linkedin_url from users u join sessions s on s.user_id = u.id where s.token = ?', token) : undefined;
+    const user = token ? get('select u.id, u.email, u.full_name, u.is_admin, u.avatar_url, u.headline, u.bio, u.linkedin_url, u.whatsapp from users u join sessions s on s.user_id = u.id where s.token = ?', token) : undefined;
     const path = new URL(req.url, 'http://localhost').pathname.replace(/\/$/, '') || '/';
     send(200, route(req.method, path, body ?? {}, user, { token, raw, timestamp: req.headers['x-lynk-timestamp'], signature: req.headers['x-lynk-signature-v2'] }));
   } catch (error) {
