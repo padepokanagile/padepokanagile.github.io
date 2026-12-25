@@ -27,7 +27,7 @@ const blank = (value: unknown) => String(value ?? '').trim() || null;
 export async function getState(): Promise<State> {
   const { data: { session } } = await db.auth.getSession();
   const uid = session?.user.id;
-  const [profile, trainings, classes, counts, rooms, orders, certificates, testimonials, reviews, signatures] = await Promise.all([
+  const [profile, trainings, classes, counts, rooms, orders, certificates, testimonials, reviews, signatures, contacts] = await Promise.all([
     uid ? need(db.from('profiles').select('id, full_name, is_admin, avatar_url, headline, bio, linkedin_url').eq('id', uid).single()) : null,
     need(db.from('trainings').select('*').order('title')),
     need(db.from('classes').select('*, teacher:profiles!teacher_id(full_name, avatar_url, headline, bio, linkedin_url)').order('starts_at')),
@@ -38,6 +38,7 @@ export async function getState(): Promise<State> {
     need(db.rpc('get_testimonials')),
     uid ? need(db.from('testimonials').select('certificate_id, about, body, status').order('updated_at')) : [],
     uid ? need(db.from('signatures').select('*').order('submitted_at')) : [],
+    uid ? need(db.from('contacts').select('user_id, whatsapp')) : [], // aturan aksesnya membatasi nomor siapa saja yang ikut
   ]);
   const events = profile?.is_admin
     ? await need(db.from('payment_events').select('id, email, item_titles, grand_total, ref_id, created_at').is('matched_order_id', null).is('resolved_at', null).order('created_at', { ascending: false }))
@@ -45,15 +46,16 @@ export async function getState(): Promise<State> {
   // Calon Product Owner, untuk pilihan di formulir training.
   const people = profile?.is_admin ? await need(db.from('profiles').select('id, full_name').order('full_name')) : [];
   const paid = new Map((counts as any[]).map(row => [row.class_id, Number(row.paid)]));
+  const whatsapp = new Map((contacts as any[]).map(row => [row.user_id, row.whatsapp]));
   const room = new Map((rooms as any[]).map(row => [row.class_id, row.meeting_url]));
   return {
-    user: profile ? { ...(profile as any), email: session!.user.email ?? '' } : null,
+    user: profile ? { ...(profile as any), email: session!.user.email ?? '', whatsapp: whatsapp.get(uid) ?? null } : null,
     trainings: trainings as any[],
     classes: (classes as any[]).map(({ teacher, ...c }) => ({
       ...c, teacher_name: teacher.full_name, teacher_avatar: teacher.avatar_url, teacher_headline: teacher.headline,
       teacher_bio: teacher.bio, teacher_linkedin: teacher.linkedin_url, meeting_url: room.get(c.id) ?? null, paid: paid.get(c.id) ?? 0,
     })),
-    orders: (orders as any[]).map(({ buyer, ...o }) => ({ ...o, buyer_name: buyer.full_name, buyer_avatar: buyer.avatar_url })),
+    orders: (orders as any[]).map(({ buyer, ...o }) => ({ ...o, buyer_name: buyer.full_name, buyer_avatar: buyer.avatar_url, buyer_whatsapp: whatsapp.get(o.buyer_id) ?? null })),
     certificates: certificates as any[],
     testimonials: testimonials as any[],
     reviews: reviews as any[],
@@ -82,6 +84,11 @@ export async function updateProfile(input: Record<string, unknown>) {
   const name = blank(input.full_name);
   if (!name) throw new Error('Nama wajib diisi.');
   await changed(db.from('profiles').update({ full_name: name, headline: blank(input.headline), bio: blank(input.bio), linkedin_url: blank(input.linkedin_url) }).eq('id', session?.user.id ?? '').select('id'));
+}
+
+export async function saveWhatsapp(whatsapp: string) {
+  const { data: { session } } = await db.auth.getSession();
+  await changed(db.from('contacts').upsert({ user_id: session?.user.id ?? '', whatsapp, updated_at: new Date().toISOString() }).select('user_id'));
 }
 
 const trainingRow = (input: Record<string, unknown>) => {

@@ -1,6 +1,6 @@
 ---
-interface Props { title: string; description: string; path: string }
-const { title, description, path } = Astro.props;
+interface Props { title: string; description: string; path: string; since?: string }
+const { title, description, path, since = '23 Desember 2026' } = Astro.props;
 ---
 <!doctype html>
 <html lang="id">
@@ -18,7 +18,7 @@ const { title, description, path } = Astro.props;
 <header><a class="brand" href="/"><img width="39" height="40" src="/logo.svg" alt=""/>Padepokan Agile</a><a href="/kelas/">Lihat kelas</a></header>
 <main>
   <h1>{title}</h1>
-  <p class="date">Berlaku sejak 23 Desember 2026</p>
+  <p class="date">Berlaku sejak {since}</p>
   <slot/>
 </main>
 <footer><a href="/privasi/">Kebijakan Privasi</a><a href="/ketentuan/">Ketentuan Layanan</a><a href="mailto:pendekar.agile@gmail.com">pendekar.agile@gmail.com</a></footer>

@@ -32,6 +32,7 @@ export async function logout() {
   localStorage.removeItem(TOKEN_KEY);
 }
 export const updateProfile = (input: Record<string, unknown>) => call('PATCH', '/me', input);
+export const saveWhatsapp = (whatsapp: string) => call('PATCH', '/me/whatsapp', { whatsapp });
 export const createTraining = (input: Record<string, unknown>) => call('POST', '/trainings', input);
 export const updateTraining = (id: string, input: Record<string, unknown>) => call('PATCH', '/trainings/' + id, input);
 export const createClass = (input: Record<string, unknown>) => call('POST', '/classes', input);

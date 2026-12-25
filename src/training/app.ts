@@ -10,6 +10,7 @@ import { canRegister, lateNote } from './late';
 import { onSale, priceNow, rupiah, saleEnd, slashed } from './price';
 import { signatureField, type SignatureField } from './signature-field';
 import { forgetWish, wantToBuy, wish } from './purchase';
+import { normalizeWhatsapp, showWhatsapp } from './whatsapp';
 import type { About, Class, Order, State, Testimonial, Training } from './types';
 
 const root = document.getElementById('app')!;
@@ -17,6 +18,7 @@ const account = document.getElementById('account')!;
 const heroExtra = document.getElementById('hero-extra')!;
 const dialog = document.getElementById('profile') as HTMLDialogElement;
 const payDialog = document.getElementById('pay') as HTMLDialogElement;
+const whatsappDialog = document.getElementById('whatsapp') as HTMLDialogElement;
 let state: State | null = null;
 let tab = location.hash.slice(1) || 'jadwal';
 let notice: { text: string; bad?: boolean } | null = null;
@@ -220,6 +222,31 @@ function showProfile(teacherId: string) {
   dialog.showModal();
 }
 
+const whatsappPromise = 'Kami hanya memakainya untuk menghubungimu soal kelas yang kamu beli, misalnya kalau jadwalnya berubah atau pembayaranmu perlu dicek. Bukan untuk spam atau promosi.';
+const instagram = '<a class="textlink" href="https://www.instagram.com/padepokanagile/" target="_blank" rel="noopener">@padepokanagile</a>';
+const whatsappField = (value: string) => `<label>Nomor WhatsApp<input type="tel" name="whatsapp" required maxlength="25" autocomplete="tel" placeholder="0812 3456 7890" value="${esc(value)}"></label>`;
+const whatsappLink = (digits: string | null) => digits ? `<br><a class="textlink" href="https://wa.me/${esc(digits)}" target="_blank" rel="noopener">WhatsApp ${esc(showWhatsapp(digits))}</a>` : '';
+const needsWhatsapp = () => !!state?.user && !state.user.whatsapp;
+
+// Wajib: pop-up ini tidak bisa ditutup sebelum nomornya diisi, selain dengan keluar. Digambar sekali, supaya ketikannya tidak hilang.
+function renderWhatsapp() {
+  if (!needsWhatsapp()) { if (whatsappDialog.open) whatsappDialog.close(); return; }
+  if (!whatsappDialog.open) {
+    whatsappDialog.innerHTML = `<h2 id="whatsapp-title">Isi nomor WhatsApp-mu dulu, ya</h2>
+      <p>${whatsappPromise}</p>
+      <form data-form="whatsapp">${whatsappField('')}
+        <p class="notice bad" role="alert" hidden></p>
+        <button class="btn gold">Simpan dan lanjut</button></form>
+      <p class="muted">Nomormu hanya bisa dilihat admin dan pengajar kelas yang sudah kamu bayar. Selengkapnya di <a class="textlink" href="/privasi/" target="_blank">Kebijakan Privasi</a>.</p>
+      <p class="muted">Mau tahu kabar dan kelas terbaru? Ikuti Instagram ${instagram}.</p>
+      <button class="textlink" data-do="logout">Keluar</button>`;
+    whatsappDialog.showModal();
+  }
+  const error = whatsappDialog.querySelector<HTMLElement>('.notice')!;
+  error.hidden = !notice?.bad;
+  error.textContent = notice?.bad ? notice.text : '';
+}
+
 function profileForm() {
   const user = state!.user!;
   return `<h2>Profil saya</h2>
@@ -230,6 +257,13 @@ function profileForm() {
       <label>Bio<textarea name="bio" rows="5" maxlength="1200" placeholder="Pengalamanmu, cara mengajarmu, dan apa yang dibawa pulang peserta.">${esc(user.bio)}</textarea></label>
       <label>Tautan LinkedIn<input type="url" name="linkedin_url" placeholder="https://www.linkedin.com/in/..." pattern="https://.*" value="${esc(user.linkedin_url)}"></label>
       <button class="btn gold">Simpan profil</button>
+    </form>
+    <h2>Nomor WhatsApp</h2>
+    <form class="form panel" data-form="whatsapp">
+      <p class="muted">${whatsappPromise} Nomor ini tidak tampil di profil publikmu.</p>
+      ${whatsappField(user.whatsapp ? showWhatsapp(user.whatsapp) : '')}
+      <button class="btn gold">Simpan nomor</button>
+      <p class="muted">Kabar dan kelas terbaru ada di Instagram ${instagram}.</p>
     </form>`;
 }
 
@@ -297,7 +331,7 @@ function attendance(c: Class, people: Order[]) {
     <ul class="people">${people.map(o => {
       const s = state!.certificates.find(s => s.class_id === c.id && s.user_id === o.buyer_id);
       return `<li>${face(o.buyer_name, o.buyer_avatar, 32)}<div>
-        <label class="check"><input type="checkbox" name="hadir:${o.buyer_id}" ${s ? 'checked' : ''}> <span>${esc(o.buyer_name)}<br><span class="muted">${esc(o.buyer_email)}</span></span></label>
+        <label class="check"><input type="checkbox" name="hadir:${o.buyer_id}" ${s ? 'checked' : ''}> <span>${esc(o.buyer_name)}<br><span class="muted">${esc(o.buyer_email)}</span>${whatsappLink(o.buyer_whatsapp)}</span></label>
         <textarea name="komentar:${o.buyer_id}" rows="2" maxlength="300" placeholder="Komentar untuk sertifikat (opsional)" aria-label="Komentar untuk ${esc(o.buyer_name)}">${esc(s?.comment)}</textarea>
         ${s ? `<a class="textlink" href="/sertifikat/#${s.id}" target="_blank" rel="noopener">Lihat sertifikat</a>` : ''}
       </div></li>`; }).join('')}</ul>
@@ -385,7 +419,7 @@ function taughtRow(c: Class) {
   const tag = c.status === 'cancelled' ? ['cancelled', 'Dibatalkan'] : c.status === 'pending' ? started ? ['cancelled', 'Tidak sempat disetujui'] : ['', 'Menunggu persetujuan admin']
     : over ? !people.length ? ['cancelled', 'Tanpa peserta'] : certs ? ['open', certs + ' sertifikat terbit'] : ['', 'Kehadiran belum dicatat'] : started ? ['open', 'Sedang berlangsung'] : null;
   const live = c.status !== 'cancelled' && !over && !(c.status === 'pending' && started);
-  const list = `<ul class="people">${people.map(o => `<li>${face(o.buyer_name, o.buyer_avatar, 32)}<span>${esc(o.buyer_name)}<br><span class="muted">${esc(o.buyer_email)}</span></span></li>`).join('')}</ul>`;
+  const list = `<ul class="people">${people.map(o => `<li>${face(o.buyer_name, o.buyer_avatar, 32)}<span>${esc(o.buyer_name)}<br><span class="muted">${esc(o.buyer_email)}</span>${whatsappLink(o.buyer_whatsapp)}</span></li>`).join('')}</ul>`;
   const expanded = opened.get(c.id) ?? (needsAttendance(c) || (open && started && !over));
   return `<article class="taught" style="--c:${accent(c.training_id)}">
     <div class="date"><b>${part(c.starts_at, { day: 'numeric' })}</b><span>${part(c.starts_at, { month: 'short' })}</span></div>
@@ -490,13 +524,13 @@ function viewAdmin() {
     </tr>`).join('')}</table>` : '<p class="empty">Tidak ada.</p>'}
     <h2>Peserta yang sudah lunas</h2>
     ${paidClasses.length ? `<table>${paidClasses.map(({ c, people }) => `<tr><th colspan="2">${describe(c.id)} · ${people.length} dari ${c.capacity} kursi${c.status === 'cancelled' ? ' · <span class="tag cancelled">Dibatalkan</span>' : ''}</th></tr>${people.map(o => `<tr>
-      <td><div class="who">${face(o.buyer_name, o.buyer_avatar, 40)}<div><b>${esc(o.buyer_name)}</b> &lt;${esc(o.buyer_email)}&gt;<br><span class="muted">Lunas ${o.paid_at ? when(o.paid_at) : ''}</span></div></div></td>
+      <td><div class="who">${face(o.buyer_name, o.buyer_avatar, 40)}<div><b>${esc(o.buyer_name)}</b> &lt;${esc(o.buyer_email)}&gt;<br><span class="muted">Lunas ${o.paid_at ? when(o.paid_at) : ''}</span>${whatsappLink(o.buyer_whatsapp)}</div></div></td>
       <td class="muted">${o.lynk_ref_id ? `Otomatis dari Lynk.id<br>TRX ID ${esc(o.lynk_ref_id)}` : 'Ditandai admin'}</td>
     </tr>`).join('')}`).join('')}</table>` : '<p class="empty">Belum ada untuk kelas mendatang.</p>'}
     <h2>Pesanan yang belum dibayar</h2>
     ${pendingOrders.length ? '<p class="muted">Pembayaran yang berhasil di Lynk.id melunasi pesanan secara otomatis. Kalau di Lynk.id statusnya EXPIRED atau Pending, uangnya belum masuk, jadi jangan ditandai lunas. Email di Lynk.id bisa berbeda dari email di sini, jadi cocokkan juga jam pesanannya.</p>' : ''}
     ${pendingOrders.length ? `<table>${pendingOrders.map(o => `<tr>
-      <td><div class="who">${face(o.buyer_name, o.buyer_avatar, 40)}<div><b>${esc(o.buyer_name)}</b> &lt;${esc(o.buyer_email)}&gt;<br><span class="muted">Kelas: ${describe(o.class_id)} · ${rupiah(o.amount_idr)}<br>Dipesan: ${when(o.created_at)}</span></div></div></td>
+      <td><div class="who">${face(o.buyer_name, o.buyer_avatar, 40)}<div><b>${esc(o.buyer_name)}</b> &lt;${esc(o.buyer_email)}&gt;<br><span class="muted">Kelas: ${describe(o.class_id)} · ${rupiah(o.amount_idr)}<br>Dipesan: ${when(o.created_at)}</span>${whatsappLink(o.buyer_whatsapp)}</div></div></td>
       <td><button class="btn ghost" data-do="mark-paid" data-id="${o.id}">Tandai lunas</button></td>
     </tr>`).join('')}</table>` : '<p class="empty">Tidak ada.</p>'}
     ${pendingReviews().length ? `<h2>Testimoni yang menunggu persetujuan</h2>
@@ -541,6 +575,7 @@ function draw(html: string) {
 
 function render() {
   if (!state) return;
+  renderWhatsapp();
   if (paying) renderPay(); // lebih dulu: kalau pop-up tertutup, pesannya tampil di halaman
   const user = state.user;
   if (!['jadwal', 'saya', 'mengajar', 'admin', 'masuk'].includes(tab) || (tab === 'mengajar' && !user) || (tab === 'admin' && !user?.is_admin) || (tab === 'masuk' && user)) tab = 'jadwal';
@@ -679,7 +714,11 @@ document.addEventListener('submit', event => {
   if (!form.dataset.form) return;
   event.preventDefault();
   const values = Object.fromEntries(new FormData(form)) as Record<string, string>;
-  if (form.dataset.form === 'profile') {
+  if (form.dataset.form === 'whatsapp') {
+    const first = needsWhatsapp();
+    act(async () => { await backend.saveWhatsapp(normalizeWhatsapp(values.whatsapp)); }, 'Nomor WhatsApp disimpan.', form)
+      .then(() => { if (first && !needsWhatsapp()) resumePurchase(); }); // lanjutkan pembelian yang tertunda
+  } else if (form.dataset.form === 'profile') {
     act(() => backend.updateProfile(values), 'Profil disimpan.', form);
   } else if (form.dataset.form === 'attendance') {
     const rows = [...form.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].map(box => {
@@ -732,6 +771,9 @@ document.addEventListener('submit', event => {
   }
 });
 
+// Esc tidak menutupnya selama nomornya belum diisi.
+whatsappDialog.addEventListener('cancel', event => event.preventDefault());
+whatsappDialog.addEventListener('close', () => { if (needsWhatsapp()) renderWhatsapp(); });
 // Klik di luar kotak profil menutupnya.
 dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
 payDialog.addEventListener('click', event => { if (event.target === payDialog) payDialog.close(); });
@@ -758,6 +800,7 @@ function resumePurchase() {
     tab = 'masuk'; notice = { text: 'Masuk dulu untuk mendaftar kelas.' }; render();
     return;
   }
+  if (needsWhatsapp()) return; // dilanjutkan setelah nomornya disimpan
   forgetWish();
   const order = myOrder(w.id);
   if (order?.status === 'paid') return;
