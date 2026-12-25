@@ -1,4 +1,5 @@
 // Kelas terdekat dan testimoni untuk beranda. Sengaja memakai fetch biasa, supaya beranda tidak ikut memuat supabase-js.
+import { registrationCutoff } from './late';
 import { onSale, priceNow, rupiah } from './price';
 import { getTestimonials } from './public';
 import type { State, Training } from './types';
@@ -8,11 +9,11 @@ const LIMIT = 3;
 const { PUBLIC_SUPABASE_URL: url, PUBLIC_SUPABASE_KEY: key, PUBLIC_API_URL: api } = import.meta.env;
 
 async function load(): Promise<Upcoming[]> {
-  const now = new Date().toISOString();
+  const cutoff = registrationCutoff();
   if (url) {
     const query = new URLSearchParams({
       select: 'id,starts_at,training:trainings!inner(title,duration_minutes,price_idr,sale_price_idr,sale_ends_at,banner_url),teacher:profiles!teacher_id(full_name,avatar_url)',
-      status: 'eq.open', starts_at: 'gt.' + now, 'training.is_published': 'eq.true', order: 'starts_at', limit: String(LIMIT),
+      status: 'eq.open', starts_at: 'gt.' + cutoff, 'training.is_published': 'eq.true', order: 'starts_at', limit: String(LIMIT),
     });
     const response = await fetch(url + '/rest/v1/classes?' + query, { headers: { apikey: key } });
     if (!response.ok) throw new Error('Jadwal gagal dimuat: ' + response.status);
@@ -21,7 +22,7 @@ async function load(): Promise<Upcoming[]> {
   const response = await fetch((api ?? 'http://localhost:8787').replace(/\/$/, '') + '/state');
   if (!response.ok) throw new Error('Jadwal gagal dimuat: ' + response.status);
   const state: State = await response.json();
-  return state.classes.filter(c => c.status === 'open' && c.starts_at > now).flatMap(c => {
+  return state.classes.filter(c => c.status === 'open' && c.starts_at > cutoff).flatMap(c => {
     const training = state.trainings.find(t => t.id === c.training_id && t.is_published);
     return training ? [{ id: c.id, starts_at: c.starts_at, training, teacher: { full_name: c.teacher_name, avatar_url: c.teacher_avatar } }] : [];
   }).slice(0, LIMIT);

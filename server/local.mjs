@@ -54,6 +54,8 @@ const all = (sql, ...args) => db.prepare(sql).all(...args);
 const get = (sql, ...args) => db.prepare(sql).get(...args);
 const run = (sql, ...args) => db.prepare(sql).run(...args);
 const now = () => new Date().toISOString();
+const LATE_MINUTES = 10; // sama dengan src/training/late.ts
+const registrationCutoff = () => new Date(Date.now() - LATE_MINUTES * 60000).toISOString();
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 const fail = (status, message) => { throw new HttpError(status, message); };
@@ -131,7 +133,7 @@ function publicTrainings() {
 function trainingPage(slug) {
   const t = publicTrainings().find(t => t.slug === slug);
   if (!t) return null;
-  const classes = all('select c.id, c.starts_at, c.capacity, c.teacher_id, u.full_name, u.avatar_url, u.headline from classes c join users u on u.id = c.teacher_id where c.training_id = ? and c.status = \'open\' and c.starts_at > ? order by c.starts_at', t.id, now());
+  const classes = all('select c.id, c.starts_at, c.capacity, c.teacher_id, u.full_name, u.avatar_url, u.headline from classes c join users u on u.id = c.teacher_id where c.training_id = ? and c.status = \'open\' and c.starts_at > ? order by c.starts_at', t.id, registrationCutoff());
   return { ...t, classes: classes.map(({ full_name, avatar_url, headline, ...c }) => ({ ...c, paid: paidCount(c.id), teacher: { full_name, avatar_url, headline } })) };
 }
 
@@ -370,7 +372,7 @@ function route(method, path, body, user, headers) {
   if (resource === 'orders' && method === 'POST' && !id) {
     needUser();
     const found = get('select c.*, t.price_idr, t.sale_price_idr, t.sale_ends_at, t.is_published from classes c join trainings t on t.id = c.training_id where c.id = ?', String(body.class_id ?? ''));
-    if (!found || found.status !== 'open' || !found.is_published || new Date(found.starts_at) <= new Date()) fail(400, 'Kelas ini tidak dibuka untuk pendaftaran.');
+    if (!found || found.status !== 'open' || !found.is_published || new Date(found.starts_at) <= new Date(registrationCutoff())) fail(400, 'Kelas ini tidak dibuka untuk pendaftaran.');
     if (found.teacher_id === user.id) fail(400, 'Kamu pengajar kelas ini.');
     if (get('select 1 ok from orders where class_id = ? and buyer_id = ?', found.id, user.id)) return { ok: true };
     if (paidCount(found.id) >= found.capacity) fail(409, 'Kelas sudah penuh.');

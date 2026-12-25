@@ -1,4 +1,5 @@
 // Halaman satu training. trainingIntro dipakai saat build dan di browser, jadi tidak boleh menyentuh DOM.
+import { lateNote } from './late';
 import { priceNow, rupiah, saleEnd, slashed } from './price';
 import { esc, getTestimonials, getTraining } from './public';
 import { wantToBuy } from './purchase';
@@ -25,7 +26,7 @@ function schedule(t: TrainingPage) {
     const left = Math.max(c.capacity - c.paid, 0);
     return `<li><div><b>${when.format(new Date(c.starts_at))} WIB</b>
         <a class="teacher" href="/profil/#${esc(c.teacher_id)}">${photo(c.teacher.avatar_url, 40)}<span>${esc(c.teacher.full_name)}${c.teacher.headline ? `<small>${esc(c.teacher.headline)}</small>` : ''}</span></a></div>
-      <div class="go"><span class="muted">${left ? `Sisa ${left} dari ${c.capacity} kursi` : 'Semua kursi terisi'}</span>${left ? `<a class="btn gold" href="/kelas/#kelas-${esc(c.id)}" data-buy="${esc(c.id)}">Daftar & bayar</a>` : ''}</div></li>`; }).join('')}</ul>`;
+      <div class="go"><span class="muted">${left ? `Sisa ${left} dari ${c.capacity} kursi` : 'Semua kursi terisi'}${left && lateNote(c.starts_at) ? `<br>${lateNote(c.starts_at)}` : ''}</span>${left ? `<a class="btn gold" href="/kelas/#kelas-${esc(c.id)}" data-buy="${esc(c.id)}">Daftar & bayar</a>` : ''}</div></li>`; }).join('')}</ul>`;
 }
 
 const quotes = (list: Testimonial[]) => list.length ? `<h2>Kata peserta</h2><ul class="list quotes">${list.map(q => `<li><p>“${esc(q.body)}”</p><div class="teacher">${photo(q.avatar_url, 40)}<span>${esc(q.name)}${q.headline ? `<small>${esc(q.headline)}</small>` : ''}</span></div></li>`).join('')}</ul>` : '';
